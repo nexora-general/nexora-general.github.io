@@ -5,13 +5,13 @@ export default function Skyhop({onGameOver}:{onGameOver?:(score:number)=>void}){
  const ref=useRef<HTMLCanvasElement>(null);const shellRef=useRef<HTMLDivElement>(null);const dims=useRef({W:900,H:540});const submitted=useRef(false);const [portrait,setPortrait]=useState(()=>innerHeight>innerWidth);
  const state=useRef({y:240,v:0,pipes:[] as {x:number,gap:number,passed:boolean}[],score:0,t:0});
  const [phase,setPhase]=useState<Phase>('ready');const [score,setScore]=useState(0);
- const [best,setBest]=useState(()=>Number(localStorage.getItem('nexora-skyhop-best')||0));const [count,setCount]=useState(3);
+ const [best,setBest]=useState(()=>{try{const n=Number(window.localStorage.getItem('nexora-skyhop-best')||0);return Number.isFinite(n)&&n>=0?n:0}catch{return 0}});const [count,setCount]=useState(3);
  const phaseRef=useRef(phase);phaseRef.current=phase;const onGameOverRef=useRef(onGameOver);onGameOverRef.current=onGameOver;
  const flap=()=>{if(phaseRef.current==='playing')state.current.v=-390};
  const start=()=>{submitted.current=false;const {W,H}=dims.current;state.current={y:H/2,v:0,pipes:[{x:W*.72,gap:H*.45,passed:false},{x:W*.72+260,gap:H*.58,passed:false}],score:0,t:0};setScore(0);setCount(3);setPhase('countdown')};
  useEffect(()=>{if(phase!=='countdown')return;const id=setInterval(()=>setCount(c=>{if(c<=1){clearInterval(id);setPhase('playing');return 0}return c-1}),550);return()=>clearInterval(id)},[phase]);
  useEffect(()=>{const onVis=()=>{if(document.hidden&&phaseRef.current==='playing')setPhase('paused')};document.addEventListener('visibilitychange',onVis);return()=>document.removeEventListener('visibilitychange',onVis)},[]);
- useEffect(()=>{const update=()=>{const p=innerHeight>innerWidth;setPortrait(p);dims.current=p?{W:540,H:760}:{W:900,H:540};if(ref.current){ref.current.width=dims.current.W;ref.current.height=dims.current.H}};update();addEventListener('resize',update);addEventListener('orientationchange',update);return()=>{removeEventListener('resize',update);removeEventListener('orientationchange',update)}},[]);
+ useEffect(()=>{const update=()=>{const p=innerHeight>innerWidth;const next=p?{W:540,H:760}:{W:900,H:540};const previous=dims.current;if(previous.W&&previous.H&&(previous.W!==next.W||previous.H!==next.H)){const sx=next.W/previous.W,sy=next.H/previous.H;const s=state.current;s.y=Math.max(24,Math.min(next.H-72,s.y*sy));s.pipes=s.pipes.map(pipe=>({...pipe,x:pipe.x*sx,gap:pipe.gap*sy}))}setPortrait(p);dims.current=next;if(ref.current){ref.current.width=next.W;ref.current.height=next.H}};update();addEventListener('resize',update);addEventListener('orientationchange',update);return()=>{removeEventListener('resize',update);removeEventListener('orientationchange',update)}},[]);
  useEffect(()=>{const cv=ref.current!;const ctx=cv.getContext('2d')!;let raf=0,last=performance.now();
   const draw=(now:number)=>{const dt=Math.min(.033,(now-last)/1000);last=now;const s=state.current;const {W,H}=dims.current;const birdX=W<700?W*.26:150;
    if(phaseRef.current==='playing'){s.t+=dt;s.v+=980*dt;s.y+=s.v*dt;
@@ -19,7 +19,7 @@ export default function Skyhop({onGameOver}:{onGameOver?:(score:number)=>void}){
     s.pipes=s.pipes.filter(p=>p.x>-90);
     if(s.pipes.length<3)s.pipes.push({x:Math.max(W,...s.pipes.map(p=>p.x+260)),gap:130+Math.random()*Math.max(120,H-300),passed:false});
     const hit=s.y<22||s.y>H-72||s.pipes.some(p=>birdX+24>p.x&&birdX-24<p.x+74&&(s.y-20<p.gap-82||s.y+20>p.gap+82));
-    if(hit){setPhase('over');if(!submitted.current){submitted.current=true;onGameOverRef.current?.(s.score)}setBest(b=>{const n=Math.max(b,s.score);localStorage.setItem('nexora-skyhop-best',String(n));return n})}}
+    if(hit){setPhase('over');if(!submitted.current){submitted.current=true;onGameOverRef.current?.(s.score)}setBest(b=>{const n=Math.max(b,s.score);try{window.localStorage.setItem('nexora-skyhop-best',String(n))}catch{/* Récord de sesión si el navegador bloquea el almacenamiento. */}return n})}}
    const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#17233f');sky.addColorStop(.55,'#28506f');sky.addColorStop(1,'#58a6a0');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
    const sun=ctx.createRadialGradient(745,92,8,745,92,150);sun.addColorStop(0,'rgba(255,226,160,.95)');sun.addColorStop(.18,'rgba(255,205,120,.55)');sun.addColorStop(1,'rgba(255,205,120,0)');ctx.fillStyle=sun;ctx.fillRect(560,0,340,300);
    ctx.fillStyle='rgba(255,255,255,.82)';

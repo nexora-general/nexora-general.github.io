@@ -17,46 +17,50 @@ const statuses=['OPERATIONAL','DEGRADED','MAINTENANCE','DEVELOPMENT','RETIRED','
 type Health='CHECKING'|'OPERATIONAL'|'DEGRADED'|'MAINTENANCE'|'OFFLINE'|'UNAVAILABLE';
 type Score={game_id:string;user_id:string;nickname:string;best_score:number;updated_at:string};
 const statusLabel=(s:string)=>({OPERATIONAL:'OPERATIVO',DEGRADED:'DEGRADADO',MAINTENANCE:'EN MANTENIMIENTO',DEVELOPMENT:'EN DESARROLLO',RETIRED:'ELIMINADO',OFFLINE:'TEMPORALMENTE NO DISPONIBLE',CHECKING:'COMPROBANDO',UNAVAILABLE:'ESTADO NO DISPONIBLE TEMPORALMENTE',INVESTIGATING:'INVESTIGANDO'} as Record<string,string>)[s]||'Estado no disponible temporalmente';
-const playable=(g:Game)=>['OPERATIONAL','DEGRADED'].includes(g.status);
+const hasGameEngine=(g:Game)=>g.slug==='skyhop';
+const playable=(g:Game)=>hasGameEngine(g)&&['OPERATIONAL','DEGRADED'].includes(g.status);
+const launchLabel=(g:Game)=>!hasGameEngine(g)?'Próximamente':playable(g)?'Jugar':statusLabel(g.status);
 const fallbackGame:Game={id:'skyhop-local',slug:'skyhop',title:'SKYHOP',description:'Un arcade rápido y original: haz ascender a tu pájaro, atraviesa los huecos entre tuberías y supera tu récord.',genre:'Arcade',cover_url:null,devices:[...devices],status:'OPERATIONAL',version:'1.0.0',published_at:'2026-12-18T00:00:00.000Z',known_issues:''};
 const nav:{id:Section;label:string;Icon:any}[]=[
  {id:'home',label:'HOME',Icon:Home},{id:'explore',label:'EXPLORE',Icon:Compass},{id:'quick',label:'QUICK PLAY',Icon:Zap},{id:'library',label:'LIBRARY',Icon:LibraryBig},
  {id:'leaderboards',label:'RANKINGS',Icon:Trophy},{id:'devices',label:'DEVICES',Icon:MonitorSmartphone},{id:'updates',label:'UPDATES',Icon:Wrench},{id:'status',label:'STATUS',Icon:Wifi},{id:'about',label:'ABOUT',Icon:Info}];
 const mobilePrimary:Section[]=['home','explore','quick','library','leaderboards'];
-function detect():Device{const u=navigator.userAgent;if(/iPhone/i.test(u))return'iPhone';if(/iPad|Tablet/i.test(u))return'Tablet';if(/Android/i.test(u))return/Android.*Mobile/i.test(u)?'Android':'Tablet';if(/CrOS/i.test(u))return'Chromebook';if(/Macintosh/i.test(u))return'macOS';if(/Windows/i.test(u))return'Windows';return'Linux'}
-const fmt=(d:string)=>new Intl.DateTimeFormat('es-ES',{dateStyle:'medium',timeStyle:'short'}).format(new Date(d));
+function detect():Device{const u=navigator.userAgent;if(/iPhone/i.test(u))return'iPhone';if(/iPad|Tablet/i.test(u)||(/Macintosh/i.test(u)&&navigator.maxTouchPoints>1))return'Tablet';if(/Android/i.test(u))return/Android.*Mobile/i.test(u)?'Android':'Tablet';if(/CrOS/i.test(u))return'Chromebook';if(/Macintosh/i.test(u))return'macOS';if(/Windows/i.test(u))return'Windows';return'Linux'}
+const fmt=(d:string)=>{const date=new Date(d);return Number.isNaN(date.getTime())?'Fecha no disponible':new Intl.DateTimeFormat('es-ES',{dateStyle:'medium',timeStyle:'short'}).format(date)};
+function readStorage<T>(key:string,fallback:T):T{try{const raw=window.localStorage.getItem(key);return raw===null?fallback:JSON.parse(raw) as T}catch{return fallback}}
+function writeStorage(key:string,value:unknown){try{window.localStorage.setItem(key,JSON.stringify(value))}catch{/* El almacenamiento puede estar bloqueado en algunos navegadores. */}}
 const asset=(g:Game,kind:'hero'|'cover'|'thumbnail'|'icon')=>g.slug==='skyhop'?`/assets/skyhop/${kind}.webp`:(g.cover_url||'/assets/nexora/game-placeholder.svg');
 const compatible=(g:Game,d:Device)=>g.devices.includes(d);
 const emptyVotes:VoteSummary={likes:0,dislikes:0,mine:null};
 
 export default function App(){
  const [section,setSection]=useState<Section>('home');
- const [device,setDevice]=useState<Device>(()=>{const s=localStorage.getItem('nexora-device') as Device;return devices.includes(s)?s:detect()});
+ const [device,setDevice]=useState<Device>(()=>{const s=readStorage<unknown>('nexora-device',null);return typeof s==='string'&&devices.includes(s as Device)?s as Device:detect()});
  const [query,setQuery]=useState('');const [genre,setGenre]=useState('Todos');const [sort,setSort]=useState<'popular'|'new'|'rating'>('popular');const [deviceFilter,setDeviceFilter]=useState<'mine'|'all'|Device>('mine');
  const [games,setGames]=useState<Game[]>([fallbackGame]);const [selected,setSelected]=useState<Game>(fallbackGame);const [detailTab,setDetailTab]=useState<'overview'|'comments'|'updates'>('overview');
  const [user,setUser]=useState<User|null>(null);const [nickname,setNickname]=useState('');const [email,setEmail]=useState('');const [password,setPassword]=useState('');const [authMsg,setAuthMsg]=useState('');
  const [voteMap,setVoteMap]=useState<Record<string,VoteSummary>>({});const [comments,setComments]=useState<Comment[]>([]);const [comment,setComment]=useState('');const [editing,setEditing]=useState<string|null>(null);const [editBody,setEditBody]=useState('');const [reportFor,setReportFor]=useState<string|null>(null);const [reportReason,setReportReason]=useState('Spam');
  const [releases,setReleases]=useState<Release[]>([]);const [incidents,setIncidents]=useState<Incident[]>([]);const [incidentUpdates,setIncidentUpdates]=useState<IncidentUpdate[]>([]);const [isAdmin,setIsAdmin]=useState(false);
- const [library,setLibrary]=useState<string[]>(()=>JSON.parse(localStorage.getItem('nexora-library')||'[]'));
- const [lastAccess,setLastAccess]=useState<Record<string,string>>(()=>JSON.parse(localStorage.getItem('nexora-last-access')||'{}'));
+ const [library,setLibrary]=useState<string[]>(()=>{const v=readStorage<unknown>('nexora-library',[]);return Array.isArray(v)?v.filter((x):x is string=>typeof x==='string'):[]});
+ const [lastAccess,setLastAccess]=useState<Record<string,string>>(()=>{const v=readStorage<unknown>('nexora-last-access',{});return v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,string>:{} });
  const [now,setNow]=useState(Date.now());const [health,setHealth]=useState<Health>('CHECKING');const [healthAt,setHealthAt]=useState<string|null>(null);const [moreOpen,setMoreOpen]=useState(false);const [scores,setScores]=useState<Score[]>([]);const [rankQuery,setRankQuery]=useState('');const [rankTab,setRankTab]=useState<'game'|'global'>('game');const [loading,setLoading]=useState(backendConfigured);
  const userRef=useRef<User|null>(null);userRef.current=user;
  const genres=useMemo(()=>['Todos',...Array.from(new Set(games.map(g=>g.genre)))],[games]);
  const votes=voteMap[selected.id]||emptyVotes;
  const visible=useMemo(()=>{const df=deviceFilter==='mine'?device:deviceFilter;const list=games.filter(g=>(df==='all'||compatible(g,df))&&(genre==='Todos'||g.genre===genre)&&(g.title+' '+g.description+' '+g.genre).toLowerCase().includes(query.trim().toLowerCase()));
   return [...list].sort((a,b)=>sort==='new'?+new Date(b.published_at)-+new Date(a.published_at):sort==='rating'?(((voteMap[b.id]?.likes||0)-(voteMap[b.id]?.dislikes||0))-((voteMap[a.id]?.likes||0)-(voteMap[a.id]?.dislikes||0))):(((voteMap[b.id]?.likes||0)+(voteMap[b.id]?.dislikes||0))-((voteMap[a.id]?.likes||0)+(voteMap[a.id]?.dislikes||0))))},[games,device,deviceFilter,genre,query,sort,voteMap]);
- const featured=games.find(g=>compatible(g,device))||games[0]||fallbackGame;
+ const featured=games.find(g=>playable(g)&&compatible(g,device))||games.find(g=>hasGameEngine(g))||games[0]||fallbackGame;
  const go=(s:Section)=>{setSection(s);setMoreOpen(false);requestAnimationFrame(()=>window.scrollTo(0,0))};
  useEffect(()=>{window.scrollTo(0,0)},[section]);
- const play=(g:Game)=>{if(!playable(g)){setAuthMsg(`${g.title}: ${statusLabel(g.status)}. No se puede iniciar ahora.`);setSelected(g);go('game');return}setSelected(g);setLastAccess(m=>({...m,[g.slug]:new Date().toISOString()}));go('quick')};
+ const play=(g:Game)=>{if(!hasGameEngine(g)){setAuthMsg(`${g.title} todavía no tiene un motor de juego integrado. No se iniciará SKYHOP por error.`);setSelected(g);go('game');return}if(!playable(g)){setAuthMsg(`${g.title}: ${statusLabel(g.status)}. No se puede iniciar ahora.`);setSelected(g);go('game');return}setSelected(g);setLastAccess(m=>({...m,[g.slug]:new Date().toISOString()}));go('quick')};
  const openGame=(g:Game)=>{setSelected(g);setDetailTab('overview');go('game')};
- useEffect(()=>{localStorage.setItem('nexora-device',device)},[device]);
- useEffect(()=>{localStorage.setItem('nexora-library',JSON.stringify(library))},[library]);
- useEffect(()=>{localStorage.setItem('nexora-last-access',JSON.stringify(lastAccess))},[lastAccess]);
+ useEffect(()=>{writeStorage('nexora-device',device)},[device]);
+ useEffect(()=>{writeStorage('nexora-library',library)},[library]);
+ useEffect(()=>{writeStorage('nexora-last-access',lastAccess)},[lastAccess]);
  useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(id)},[]);
- const checkHealth=useCallback(async()=>{setHealth('CHECKING');if(!supabase){setHealth('UNAVAILABLE');setHealthAt(new Date().toISOString());return}try{const timeout=new Promise<never>((_,rej)=>setTimeout(()=>rej(new Error('timeout')),6000));const [g,l]=await Promise.race([Promise.all([supabase.from('games').select('id').limit(1),supabase.from('game_leaderboard').select('game_id').limit(1)]),timeout]);setHealth(!g.error&&!l.error?'OPERATIONAL':(!g.error||!l.error?'DEGRADED':'OFFLINE'))}catch{setHealth('OFFLINE')}setHealthAt(new Date().toISOString())},[]);
+ const checkHealth=useCallback(async()=>{setHealth('CHECKING');if(!supabase){setHealth('UNAVAILABLE');setHealthAt(new Date().toISOString());return}let timer:ReturnType<typeof setTimeout>|undefined;try{const timeout=new Promise<never>((_,rej)=>{timer=setTimeout(()=>rej(new Error('timeout')),6000)});const [g,l]=await Promise.race([Promise.all([supabase.from('games').select('id').limit(1),supabase.from('game_leaderboard').select('game_id').limit(1)]),timeout]);setHealth(!g.error&&!l.error?'OPERATIONAL':(!g.error||!l.error?'DEGRADED':'OFFLINE'))}catch{setHealth('OFFLINE')}finally{if(timer)clearTimeout(timer);setHealthAt(new Date().toISOString())}},[]);
  useEffect(()=>{checkHealth()},[checkHealth]);
- const load=useCallback(async()=>{if(!supabase){setLoading(false);return}
+ const load=useCallback(async()=>{if(!supabase){setLoading(false);return}try{
   const [gs,rs,is,ius,vs,sc]=await Promise.all([
    supabase.from('games').select('*').order('published_at',{ascending:false}),
    supabase.from('game_releases').select('*').order('published_at',{ascending:false}),
@@ -66,9 +70,9 @@ export default function App(){
   if(gs.data?.length){const list=gs.data as Game[];setGames(list);setSelected(prev=>list.find(g=>g.id===prev.id)||list.find(g=>g.slug===prev.slug)||list[0])}
   if(rs.data)setReleases(rs.data as Release[]);if(is.data)setIncidents(is.data as Incident[]);if(ius.data)setIncidentUpdates(ius.data as IncidentUpdate[]);
   if(vs.data){const map:Record<string,VoteSummary>={};for(const v of vs.data){map[v.game_id]??={...emptyVotes};if(v.value===1)map[v.game_id].likes++;else map[v.game_id].dislikes++;if(v.user_id===userRef.current?.id)map[v.game_id].mine=v.value}setVoteMap(map)}
-  if(sc.data)setScores(sc.data as Score[]);setLoading(false)},[]);
- const loadComments=useCallback(async(gameId:string)=>{if(!supabase||gameId==='skyhop-local'){setComments([]);return}
-  const {data}=await supabase.from('game_comments').select('*,profiles(nickname)').eq('game_id',gameId).order('created_at',{ascending:false});if(data)setComments(data as Comment[])},[]);
+  if(sc.data)setScores(sc.data as Score[]);
+ }catch(error){setAuthMsg(error instanceof Error?`No se pudieron cargar algunos datos: ${error.message}`:'No se pudieron cargar algunos datos.')}finally{setLoading(false)}},[]);
+ const loadComments=useCallback(async(gameId:string)=>{if(!supabase||gameId==='skyhop-local'){setComments([]);return}try{const {data,error}=await supabase.from('game_comments').select('*,profiles(nickname)').eq('game_id',gameId).order('created_at',{ascending:false});if(error)setAuthMsg(error.message);else if(data)setComments(data as Comment[])}catch(error){setAuthMsg(error instanceof Error?error.message:'No se pudieron cargar los comentarios.')}},[]);
  useEffect(()=>{load();if(!supabase)return;supabase.auth.getUser().then(({data})=>setUser(data.user));
   const {data}=supabase.auth.onAuthStateChange((_e,s)=>setUser(s?.user||null));return()=>data.subscription.unsubscribe()},[load]);
  useEffect(()=>{load()},[user?.id,load]);
@@ -84,25 +88,18 @@ export default function App(){
  useEffect(()=>{if(!supabase||!user){setIsAdmin(false);return}
   supabase.from('admin_roles').select('user_id').eq('user_id',user.id).maybeSingle().then(({data})=>setIsAdmin(Boolean(data)));
   supabase.from('profiles').select('nickname').eq('id',user.id).maybeSingle().then(({data})=>data&&setNickname(data.nickname))},[user]);
- const signIn=async(signup=false)=>{if(!supabase)return;setAuthMsg('');
-  const result=signup?await supabase.auth.signUp({email,password,options:{data:{nickname:(nickname||email.split('@')[0]).slice(0,30)}}}):await supabase.auth.signInWithPassword({email,password});
-  setAuthMsg(result.error?result.error.message:signup?'Cuenta creada. Revisa tu correo si se pide confirmación.':'Sesión iniciada.');if(!result.error&&!signup)go('home')};
- const vote=async(g:Game,value:number)=>{if(!supabase||!user||g.id==='skyhop-local'){if(!user)go('account');return}
-  const mine=voteMap[g.id]?.mine;const result=mine===value?await supabase.from('game_votes').delete().eq('game_id',g.id).eq('user_id',user.id):await supabase.from('game_votes').upsert({game_id:g.id,user_id:user.id,value});
-  if(result.error)setAuthMsg(result.error.message);load()};
- const submitScore=useCallback(async(score:number)=>{if(!supabase||!userRef.current||selected.id==='skyhop-local'||score<=0)return;const {error}=await supabase.rpc('submit_game_score',{p_game_id:selected.id,p_score:score});if(error)setAuthMsg('No se pudo guardar la puntuación: '+error.message);else load()},[selected.id,load]);
- const publish=async()=>{if(!supabase||!user||!comment.trim())return;const {error}=await supabase.from('game_comments').insert({game_id:selected.id,user_id:user.id,body:comment.trim()});
-  if(error)setAuthMsg(error.message);else{setComment('');loadComments(selected.id)}};
- const saveEdit=async(id:string)=>{if(!supabase)return;const {error}=await supabase.from('game_comments').update({body:editBody.trim()}).eq('id',id);
-  if(error)setAuthMsg(error.message);else setEditing(null);loadComments(selected.id)};
- const removeComment=async(id:string)=>{if(!supabase||!confirm('¿Eliminar este comentario?'))return;await supabase.from('game_comments').delete().eq('id',id);loadComments(selected.id)};
- const report=async(id:string)=>{if(!supabase||!user)return;const {error}=await supabase.from('comment_reports').insert({comment_id:id,reporter_id:user.id,reason:reportReason});
-  setAuthMsg(error?error.message:'Denuncia enviada. Gracias.');setReportFor(null)};
+ const signIn=async(signup=false)=>{if(!supabase){setAuthMsg('La autenticación no está conectada.');return}setAuthMsg('');const cleanEmail=email.trim().toLowerCase();const cleanNickname=(nickname.trim()||cleanEmail.split('@')[0]).slice(0,30);if(!cleanEmail||!password){setAuthMsg('Escribe tu correo y contraseña.');return}if(signup&&cleanNickname.length<2){setAuthMsg('El apodo debe tener al menos 2 caracteres.');return}try{const result=signup?await supabase.auth.signUp({email:cleanEmail,password,options:{data:{nickname:cleanNickname}}}):await supabase.auth.signInWithPassword({email:cleanEmail,password});setAuthMsg(result.error?result.error.message:signup?'Cuenta creada. Revisa tu correo si se pide confirmación.':'Sesión iniciada.');if(!result.error&&!signup)go('home')}catch(error){setAuthMsg(error instanceof Error?error.message:'No se pudo completar la autenticación.')}};
+ const vote=async(g:Game,value:number)=>{if(!supabase||!user||g.id==='skyhop-local'){if(!user)go('account');return}try{const mine=voteMap[g.id]?.mine;const result=mine===value?await supabase.from('game_votes').delete().eq('game_id',g.id).eq('user_id',user.id):await supabase.from('game_votes').upsert({game_id:g.id,user_id:user.id,value});if(result.error)setAuthMsg(result.error.message);else setAuthMsg(mine===value?'Voto retirado.':'Voto guardado.');await load()}catch(error){setAuthMsg(error instanceof Error?error.message:'No se pudo guardar el voto.')}};
+ const submitScore=useCallback(async(score:number)=>{if(!supabase||!userRef.current||selected.id==='skyhop-local'||score<=0)return;try{const {error}=await supabase.rpc('submit_game_score',{p_game_id:selected.id,p_score:score});if(error)setAuthMsg('No se pudo guardar la puntuación: '+error.message);else await load()}catch(error){setAuthMsg(error instanceof Error?error.message:'No se pudo enviar la puntuación.')}},[selected.id,load]);
+ const publish=async()=>{if(!supabase||!user||!comment.trim())return;try{const {error}=await supabase.from('game_comments').insert({game_id:selected.id,user_id:user.id,body:comment.trim()});if(error)setAuthMsg(error.message);else{setComment('');setAuthMsg('Comentario publicado.');await loadComments(selected.id)}}catch(error){setAuthMsg(error instanceof Error?error.message:'No se pudo publicar el comentario.')}};
+ const saveEdit=async(id:string)=>{if(!supabase||!editBody.trim())return;try{const {error}=await supabase.from('game_comments').update({body:editBody.trim()}).eq('id',id);if(error)setAuthMsg(error.message);else{setEditing(null);setAuthMsg('Comentario actualizado.')}await loadComments(selected.id)}catch(error){setAuthMsg(error instanceof Error?error.message:'No se pudo editar el comentario.')}};
+ const removeComment=async(id:string)=>{if(!supabase||!confirm('¿Eliminar este comentario?'))return;const {error}=await supabase.from('game_comments').delete().eq('id',id);if(error)setAuthMsg(error.message);else setAuthMsg('Comentario eliminado.');loadComments(selected.id)};
+ const report=async(id:string)=>{if(!supabase||!user)return;try{const {error}=await supabase.from('comment_reports').insert({comment_id:id,reporter_id:user.id,reason:reportReason});setAuthMsg(error?error.message:'Denuncia enviada. Gracias.');if(!error)setReportFor(null)}catch(error){setAuthMsg(error instanceof Error?error.message:'No se pudo enviar la denuncia.')}};
  const toggleLibrary=(g:Game)=>setLibrary(l=>l.includes(g.slug)?l.filter(x=>x!==g.slug):[...l,g.slug]);
  const gameScores=scores.filter(x=>x.game_id===selected.id);
  const globalScores=useMemo(()=>{const byGame=new Map<string,Score[]>();scores.forEach(x=>byGame.set(x.game_id,[...(byGame.get(x.game_id)||[]),x]));const totals=new Map<string,{user_id:string;nickname:string;points:number;games:number;updated_at:string}>();
-  byGame.forEach(list=>{const sorted=[...list].sort((a,b)=>b.best_score-a.best_score);sorted.forEach((x,i)=>{const pts=sorted.length===1?1000:Math.round(1000*(sorted.length-1-i)/(sorted.length-1));const cur=totals.get(x.user_id)||{user_id:x.user_id,nickname:x.nickname,points:0,games:0,updated_at:x.updated_at};cur.points+=pts;cur.games++;if(x.updated_at>cur.updated_at)cur.updated_at=x.updated_at;totals.set(x.user_id,cur)})});
-  return [...totals.values()].sort((a,b)=>b.points-a.points)},[scores]);
+  byGame.forEach(list=>{const sorted=[...list].sort((a,b)=>b.best_score-a.best_score);let i=0;while(i<sorted.length){let end=i+1;while(end<sorted.length&&sorted[end].best_score===sorted[i].best_score)end++;const averageRank=(i+end-1)/2;const pts=sorted.length===1?1000:Math.round(1000*(sorted.length-1-averageRank)/(sorted.length-1));for(let k=i;k<end;k++){const x=sorted[k];const cur=totals.get(x.user_id)||{user_id:x.user_id,nickname:x.nickname,points:0,games:0,updated_at:x.updated_at};cur.points+=pts;cur.games++;if(x.updated_at>cur.updated_at)cur.updated_at=x.updated_at;totals.set(x.user_id,cur)}i=end}});
+  return [...totals.values()].sort((a,b)=>b.points-a.points||a.nickname.localeCompare(b.nickname,'es'))},[scores]);
  const voteButtons=(g:Game,large=false)=>{const v=voteMap[g.id]||emptyVotes;return <div className={large?'vote-row large':'vote-row'} aria-label={`Valoración de ${g.title}`}>
   <button className={v.mine===1?'vote active-like':'vote'} disabled={!backendConfigured} onClick={()=>vote(g,1)} aria-pressed={v.mine===1} aria-label="Me gusta"><ThumbsUp size={large?22:18}/><span>{backendConfigured?v.likes:'—'}</span></button>
   <button className={v.mine===-1?'vote active-dislike':'vote'} disabled={!backendConfigured} onClick={()=>vote(g,-1)} aria-pressed={v.mine===-1} aria-label="No me gusta"><ThumbsDown size={large?22:18}/><span>{backendConfigured?v.dislikes:'—'}</span></button></div>};
@@ -111,7 +108,7 @@ export default function App(){
   <button className="card-cover" onClick={()=>openGame(g)} aria-label={`Abrir ficha de ${g.title}`}><img src={asset(g,'thumbnail')} alt={`Portada de ${g.title}`} loading="lazy" width="800" height="450"/><span className="cover-shade"/><span className="cover-status">{statusBadge(g.status)}</span></button>
   <div className="card-body"><div className="card-title"><div><h3>{g.title}</h3><p className="meta">{g.genre} · v{g.version}</p></div>{voteButtons(g)}</div>
   <p className="description">{g.description}</p><p className="compat">{compatible(g,device)?`Compatible con ${device}`:`No declarado para ${device}`} · {g.devices.join(', ')}</p>
-  <div className="card-actions"><button className="primary" disabled={!playable(g)} onClick={()=>play(g)}><Play size={18}/> {playable(g)?'Jugar':statusLabel(g.status)}</button><button onClick={()=>openGame(g)}>Ficha</button>
+  <div className="card-actions"><button className="primary" disabled={!playable(g)} onClick={()=>play(g)}><Play size={18}/> {launchLabel(g)}</button><button onClick={()=>openGame(g)}>Ficha</button>
   <button className="icon-button" onClick={()=>toggleLibrary(g)} aria-label={library.includes(g.slug)?'Quitar de Library':'Guardar en Library'}>{library.includes(g.slug)?<BookmarkCheck size={20}/>:<Bookmark size={20}/>}</button></div></div></article>;
  const authPanel=<section className="panel auth-panel"><h2>{user?'Tu cuenta':'Cuenta NEXORA'}</h2>
   {!backendConfigured?<p>Autenticación preparada, pendiente de conectar la clave pública de Supabase.</p>:user?<><p>Sesión iniciada como <b>{nickname||'jugador'}</b>{isAdmin?' · Administrador':''}.</p><button onClick={()=>supabase?.auth.signOut()}>Cerrar sesión</button></>:
@@ -158,12 +155,12 @@ export default function App(){
     <section className="hero"><img src={asset(featured,'hero')} alt={`Arte destacado de ${featured.title}`} width="1600" height="900"/><div className="hero-overlay">
      <div className="hero-copy"><p className="eyebrow">JUEGO DESTACADO · {featured.genre.toUpperCase()}</p><h2>{featured.title}</h2><p>{featured.description}</p>
      <div className="hero-meta">{statusBadge(featured.status)}<span>v{featured.version}</span><span>{compatible(featured,device)?`Compatible con ${device}`:`Revisa compatibilidad para ${device}`}</span>{voteButtons(featured)}</div>
-     <div className="row"><button className="primary play-now" disabled={!playable(featured)} onClick={()=>play(featured)}><Play size={22} fill="currentColor"/> {playable(featured)?'PLAY NOW':statusLabel(featured.status)}</button><button className="ghost-light" onClick={()=>openGame(featured)}>Ver ficha <ChevronRight size={18}/></button></div></div></div></section>
+     <div className="row"><button className="primary play-now" disabled={!playable(featured)} onClick={()=>play(featured)}><Play size={22} fill="currentColor"/> {launchLabel(featured)}</button><button className="ghost-light" onClick={()=>openGame(featured)}>Ver ficha <ChevronRight size={18}/></button></div></div></div></section>
 
     {games.filter(g=>g.id!==featured.id).length>0&&<section className="content-section"><div className="section-head"><div><p className="eyebrow">SELECCIÓN</p><h2>Juegos destacados</h2></div><button className="text-button" onClick={()=>go('explore')}>Explorar todo <ChevronRight size={17}/></button></div>
      <div className="games-grid">{games.filter(g=>g.id!==featured.id).slice(0,6).map(gameCard)}</div></section>}
     <section className="home-activity"><article className="panel activity-card"><p className="eyebrow">COMPETICIÓN GLOBAL</p><h2>Rankings</h2>
-     {scores.length?<ol className="mini-ranking">{scores.slice(0,3).map((x,i)=><li key={x.game_id+x.user_id}><b>{i+1}</b><span>{x.nickname}</span><strong>{x.best_score} pts</strong></li>)}</ol>:<p>Aún no hay puntuaciones guardadas. Juega con tu cuenta y sé la primera persona en el ranking.</p>}
+     {globalScores.length?<ol className="mini-ranking">{globalScores.slice(0,3).map((x,i)=><li key={x.user_id}><b>{i+1}</b><span>{x.nickname}</span><strong>{x.points} pts NEXORA</strong></li>)}</ol>:<p>Aún no hay puntuaciones guardadas. Juega con tu cuenta para aparecer en el ranking.</p>}
      <button className="primary" onClick={()=>go('leaderboards')}><Trophy size={18}/> Ver rankings</button></article>
      <article className="panel activity-card"><p className="eyebrow">ACTIVIDAD</p><h2>Novedades y estado</h2>
      {releases.length?releases.slice(0,2).map(releaseCard):<p>Sin actualizaciones publicadas todavía.</p>}
@@ -179,10 +176,12 @@ export default function App(){
     <label>Ordenar<select value={sort} onChange={e=>setSort(e.target.value as any)}><option value="popular">Popularidad</option><option value="new">Novedades</option><option value="rating">Valoraciones</option></select></label></div>
     <div className="games-grid">{visible.map(gameCard)}</div>{!visible.length&&<div className="empty-panel"><LayoutGrid size={28}/><p>No hay juegos con esos filtros. Prueba otro dispositivo o limpia la búsqueda.</p><button onClick={()=>{setQuery('');setGenre('Todos');setDeviceFilter('all')}}>Limpiar filtros</button></div>}</>}
 
-   {section==='quick'&&<><div className="page-head compact"><p className="eyebrow">QUICK PLAY</p><h1>{selected.title}</h1><p>Espacio o clic en ordenador. Toca la pantalla en móvil. Pulsa P o el botón para pausar.</p></div>
+   {section==='quick'&&selected.slug==='skyhop'&&<><div className="page-head compact"><p className="eyebrow">QUICK PLAY</p><h1>{selected.title}</h1><p>Espacio o clic en ordenador. Toca la pantalla en móvil. Pulsa P o el botón para pausar.</p></div>
     <div className="quick-layout"><Skyhop onGameOver={submitScore}/><aside className="panel quick-info"><img src={asset(selected,'icon')} alt={`Icono de ${selected.title}`} width="512" height="512"/><h2>{selected.title}</h2><p>{selected.description}</p>
     <dl><div><dt>Género</dt><dd>{selected.genre}</dd></div><div><dt>Versión</dt><dd>v{selected.version}</dd></div><div><dt>Estado</dt><dd>{statusLabel(selected.status)}</dd></div><div><dt>Dispositivos</dt><dd>{selected.devices.join(', ')}</dd></div></dl>
     {voteButtons(selected,true)}<div className="row"><button onClick={()=>openGame(selected)}>Ficha completa</button><button onClick={()=>toggleLibrary(selected)}>{library.includes(selected.slug)?'Quitar de Library':'Guardar'}</button></div></aside></div></>}
+
+   {section==='quick'&&selected.slug!=='skyhop'&&<div className="empty-panel"><Gamepad2 size={30}/><p>Este juego todavía no está integrado en Quick Play.</p><button onClick={()=>go('game')}>Ver ficha</button></div>}
 
    {section==='library'&&<><div className="page-head"><p className="eyebrow">LIBRARY</p><h1>Tu biblioteca</h1><p>Juegos guardados en este navegador, con acceso rápido y último acceso.</p></div>
     <div className="games-grid">{games.filter(g=>library.includes(g.slug)).map(g=><div key={g.id}>{gameCard(g)}<p className="last-access"><Clock3 size={15}/> {lastAccess[g.slug]?`Último acceso: ${fmt(lastAccess[g.slug])}`:'Aún no jugado desde Library'}</p></div>)}</div>
@@ -194,8 +193,8 @@ export default function App(){
     {rankTab==='game'&&<label>Juego<select value={selected.id} onChange={e=>{const g=games.find(x=>x.id===e.target.value);if(g)setSelected(g)}}>{games.map(g=><option key={g.id} value={g.id}>{g.title}</option>)}</select></label>}</div>
     {rankTab==='global'&&<p className="panel ranking-note"><b>Puntos NEXORA normalizados:</b> en cada juego, el primer puesto recibe 1000 puntos y el resto escala linealmente por percentil hasta 0 en el último puesto; después se suman los juegos. Así no se mezclan escalas distintas.</p>}
     <section className="panel ranking-panel">{(()=>{const rows=(rankTab==='game'?gameScores.map(x=>({user_id:x.user_id,nickname:x.nickname,value:x.best_score,unit:'pts',updated_at:x.updated_at,extra:''})):globalScores.map(x=>({user_id:x.user_id,nickname:x.nickname,value:x.points,unit:'pts NEXORA',updated_at:x.updated_at,extra:`${x.games} juego${x.games===1?'':'s'}`})));
-     const mine=user?rows.findIndex(x=>x.user_id===user.id):-1;const shown=rows.map((x,i)=>({...x,pos:i+1})).filter(x=>x.nickname.toLowerCase().includes(rankQuery.trim().toLowerCase()));
-     return <>{user&&<p className="my-rank">{mine>=0?`Tu posición: #${mine+1} · ${rows[mine].value} ${rows[mine].unit}`:'Aún no tienes puntuación en este ranking.'}</p>}
+     let currentPos=1;const ranked=rows.map((x,i)=>{if(i>0&&x.value!==rows[i-1].value)currentPos=i+1;return {...x,pos:currentPos}});const mine=user?ranked.findIndex(x=>x.user_id===user.id):-1;const shown=ranked.filter(x=>x.nickname.toLowerCase().includes(rankQuery.trim().toLowerCase()));
+     return <>{user&&<p className="my-rank">{mine>=0?`Tu posición: #${ranked[mine].pos} · ${ranked[mine].value} ${ranked[mine].unit}`:'Aún no tienes puntuación en este ranking.'}</p>}
      {shown.length?<ol className="ranking-list">{shown.map(x=><li key={x.user_id} className={user?.id===x.user_id?'me':''}><b className="rank-pos">{x.pos}</b><span className="avatar small">{x.nickname.slice(0,1).toUpperCase()}</span><span className="rank-name"><b>{x.nickname}</b><small>{x.extra?x.extra+' · ':''}Actualizado {fmt(x.updated_at)}</small></span><strong>{x.value} {x.unit}</strong></li>)}</ol>
      :<p className="empty">{rows.length?'Ningún jugador coincide con la búsqueda.':'Todavía no hay puntuaciones reales en este ranking.'}</p>}</>})()}</section></>}
 
@@ -210,7 +209,7 @@ export default function App(){
    {section==='status'&&<><div className="page-head"><p className="eyebrow">NEXORA STATUS</p><h1>Centro de estado</h1><p>Última comprobación del backend: {healthAt?fmt(healthAt):'sin comprobación válida'}.</p></div>
     <div className="status-grid"><article className="panel"><Wifi/><h2>Backend Supabase</h2>{statusBadge(health)}<p>Comprobación real de base de datos y rankings. No equivale al estado interno de un juego.</p><button onClick={checkHealth}>Comprobar ahora</button></article>
     <article className="panel"><Gamepad2/><h2>Alojamiento web</h2>{statusBadge('OPERATIONAL')}<p>Esta página ha cargado desde GitHub Pages en tu navegador.</p></article>
-    {games.map(g=><article className="panel" key={g.id}><img className="status-icon" src={asset(g,'icon')} alt=""/><h2>{g.title}</h2>{statusBadge(g.status)}<p>{g.known_issues||'Sin problemas conocidos publicados.'}</p><small>Versión v{g.version} · Publicado {fmt(g.published_at)}</small></article>)}</div>
+    {games.map(g=><article className="panel" key={g.id}><img className="status-icon" src={asset(g,'icon')} alt=""/><h2>{g.title}</h2>{statusBadge(g.status)}{!hasGameEngine(g)&&<p className="engine-notice">Motor de juego aún no integrado.</p>}<p>{g.known_issues||'Sin problemas conocidos publicados.'}</p><small>Versión v{g.version} · Publicado {fmt(g.published_at)}</small></article>)}</div>
     <section className="content-section"><h2>Incidencias e historial</h2>{incidents.length?incidents.map(i=>{const g=games.find(x=>x.id===i.game_id);return <article className="release" key={i.id}><div className="release-mark">{i.status}</div><div>
      <p className="meta">{g?.title||'Plataforma'} · Inicio {fmt(i.started_at)} · Actualizado {fmt(i.updated_at)}{i.resolved_at?` · Resuelto ${fmt(i.resolved_at)}`:''}</p><h3>{i.title}</h3><p>{i.message}</p>
      {incidentUpdates.filter(u=>u.incident_id===i.id).map(u=><p className="incident-update" key={u.id}><time>{fmt(u.created_at)}</time> {u.message}</p>)}</div></article>}):<p className="empty">No hay incidencias publicadas.</p>}</section></>}
@@ -225,8 +224,8 @@ export default function App(){
    {section==='game'&&<><button className="text-button back" onClick={()=>go('explore')}>← Volver a Explore</button>
     <section className="detail-hero"><img src={asset(selected,'cover')} alt={`Portada de ${selected.title}`} width="1280" height="720"/><div className="hero-overlay"><div className="hero-copy">
      <div className="detail-title"><img src={asset(selected,'icon')} alt=""/><div><p className="eyebrow">{selected.genre.toUpperCase()} · v{selected.version}</p><h1>{selected.title}</h1></div></div>
-     <p>{selected.description}</p><div className="hero-meta">{statusBadge(selected.status)}<span>{selected.devices.join(' · ')}</span><span>Publicado {fmt(selected.published_at)}</span></div>
-     <div className="row"><button className="primary play-now" disabled={!playable(selected)} onClick={()=>play(selected)}><Play size={21} fill="currentColor"/> {playable(selected)?'Jugar':statusLabel(selected.status)}</button>
+     <p>{selected.description}</p>{!hasGameEngine(selected)&&<p className="engine-notice">Este título aún no tiene un motor de juego conectado.</p>}<div className="hero-meta">{statusBadge(selected.status)}<span>{selected.devices.join(' · ')}</span><span>Publicado {fmt(selected.published_at)}</span></div>
+     <div className="row"><button className="primary play-now" disabled={!playable(selected)} onClick={()=>play(selected)}><Play size={21} fill="currentColor"/> {launchLabel(selected)}</button>
      <button className="ghost-light" onClick={()=>toggleLibrary(selected)}>{library.includes(selected.slug)?<BookmarkCheck size={19}/>:<Bookmark size={19}/>} {library.includes(selected.slug)?'En Library':'Guardar'}</button>{voteButtons(selected,true)}</div>
     </div></div></section>
     <div className="tabs" role="tablist"><button className={detailTab==='overview'?'active':''} onClick={()=>setDetailTab('overview')}>Resumen</button>
@@ -241,7 +240,7 @@ export default function App(){
 
    {section==='admin'&&isAdmin&&<Admin games={games} reload={load} statusBadge={statusBadge}/>}
    {section==='admin'&&!isAdmin&&<div className="empty-panel"><ShieldCheck size={30}/><p>Panel reservado a administradores autorizados.</p></div>}
-   <footer><span className="logo-mark small">N</span><p><b>NEXORA V1.2</b> · Plataforma independiente · Solo SKYHOP en el catálogo actual</p><button className="text-button" onClick={()=>go('status')}>Estado {statusLabel(health)}</button></footer>
+   <footer><span className="logo-mark small">N</span><p><b>NEXORA V1.2</b> · Plataforma independiente · Motor integrado: SKYHOP</p><button className="text-button" onClick={()=>go('status')}>Estado {statusLabel(health)}</button></footer>
   </main>
 
   {moreOpen&&<div className="sheet-backdrop" onClick={()=>setMoreOpen(false)}><section className="more-sheet" onClick={e=>e.stopPropagation()} aria-label="Más secciones">

@@ -1,41 +1,54 @@
 # NEXORA V1.2
 
-Plataforma web independiente de videojuegos. Catálogo inicial: solo **SKYHOP**.
+Plataforma web independiente de videojuegos. El catálogo inicial incluye **SKYHOP**. La interfaz permite administrar otros títulos, pero un juego nuevo no se puede lanzar hasta que su motor esté integrado en el cliente.
 
 ## Desarrollo
+
 ```bash
-npm install
+npm ci
 cp .env.example .env
 npm run dev
 ```
 
+Para compilar y comprobar TypeScript:
+
+```bash
+npm run build
+```
+
 ## Supabase
-Proyecto: `https://gerfnntzqeohzpzeatcy.supabase.co` (Fráncfort).
 
-1. Ejecuta las migraciones de `supabase/migrations/` en orden en SQL Editor o con Supabase CLI. La V1.1 endurece comentarios/moderación sin borrar datos.
-2. Copia la clave **publishable/anon pública** en `VITE_SUPABASE_PUBLISHABLE_KEY`.
-3. Nunca pongas `service_role` ni la contraseña de la base de datos en el frontend o repo.
-4. Crea tu cuenta en la web y añade tu UUID a `admin_roles` desde Supabase para activar NEXORA ADMIN.
-5. En GitHub, crea variables de repositorio `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`.
+Proyecto configurado en `https://gerfnntzqeohzpzeatcy.supabase.co`.
 
-La migración crea perfiles, roles admin, juegos, votos únicos, comentarios con edición protegida de 5 minutos por hora del servidor, denuncias, releases, incidencias, RLS y Realtime.
+1. Ejecuta las migraciones de `supabase/migrations/` en orden en el SQL Editor o con Supabase CLI.
+2. Configura `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` con la URL del proyecto y la clave pública publishable/anon.
+3. Nunca pongas `service_role`, claves secretas ni la contraseña de la base de datos en el frontend o en el repositorio.
+4. Crea una cuenta desde la web y añade su UUID a `admin_roles` desde Supabase para habilitar NEXORA ADMIN.
+5. En GitHub, crea las variables de repositorio `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` para el flujo de despliegue.
+
+Las migraciones crean perfiles, roles de administración, juegos, votos, comentarios, denuncias, publicaciones, incidencias, RLS, Realtime y el sistema de puntuaciones. La RPC `submit_game_score` valida la sesión, el rango permitido, el estado del juego y la frecuencia de envío. La vista `game_leaderboard` devuelve la mejor puntuación de cada usuario por juego.
+
+**Importante:** tener las migraciones en este repositorio no significa que ya estén aplicadas en el proyecto Supabase. Hay que comprobarlo en el panel de Supabase.
 
 ## Despliegue
-GitHub Actions compila React + TypeScript + Vite y despliega en GitHub Pages al hacer push a `main`.
 
+GitHub Actions compila React + TypeScript + Vite y publica `dist` en GitHub Pages al hacer push a `main` o iniciar manualmente el workflow.
 
-## Rediseño visual V1.2
-- Nueva identidad visual oscura con acentos violeta y lima, jerarquía tipográfica y superficies más limpias.
-- Inicio reorganizado para dar protagonismo al juego destacado, rankings, actividad y estado.
-- Tarjetas, fichas, rankings, comentarios, administración y páginas internas con un sistema visual coherente.
+## Alcance actual de V1.2
+
+- Rediseño visual oscuro con acentos violeta y lima, jerarquía tipográfica y componentes coherentes.
+- Inicio reorganizado con juego destacado, actividad, rankings normalizados y estado.
+- Tarjetas, fichas, comentarios, rankings, administración y páginas internas refinadas.
 - Navegación móvil inferior y panel MORE adaptados a pantallas pequeñas y zonas seguras de iOS.
-- Quick Play reajustado para ocupar mejor el espacio disponible en móvil, tablet y escritorio.
-- Eliminado el bloqueo de zoom del viewport para no impedir la ampliación accesible.
-- Las fichas de juegos sin arte propio usan un marcador neutral de NEXORA en lugar de reutilizar la portada de SKYHOP.
-- Corregida la referencia obsoleta al callback de fin de partida de SKYHOP para que el envío de puntuación use siempre la función actual.
+- SKYHOP mantiene controles de teclado, ratón y pantalla táctil; el cambio de orientación adapta las coordenadas del juego.
+- Los juegos sin motor integrado aparecen como próximos y no lanzan SKYHOP por error.
+- Los rankings globales muestran puntos NEXORA normalizados, no suman puntuaciones brutas de juegos diferentes.
+- El estado del backend comprueba las consultas a `games` y `game_leaderboard`; no representa una comprobación completa de todos los servicios de Supabase.
+- El almacenamiento local tolera datos corruptos o bloqueados por el navegador. El zoom del navegador no se deshabilita.
+- Los juegos sin portada propia usan un marcador neutral, no reutilizan el arte de SKYHOP.
 
-## V1.2
-- Rankings: ejecutar `supabase/migrations/20261218020000_nexora_v1_2_rankings_status.sql` tras las anteriores. Crea `game_scores`, vista `game_leaderboard` (mejor marca por usuario/juego) y RPC `submit_game_score` validada (login, rango 0–10000, juego jugable, límite 20/min y antiduplicado); sin inserción directa desde el cliente.
-- Puntos NEXORA globales: 1000 al primer puesto de cada juego y escala lineal por percentil hasta 0; se suman entre juegos.
-- Estados: comprobación real de Supabase (Auth health + consulta a `games`) con CHECKING/OPERATIVO/DEGRADADO/OFFLINE; sin UNKNOWN permanente.
-- iOS: viewport sin zoom y `touch-action:manipulation`; la barra accesoria del teclado de Safari (tick/flechas) la controla iOS y no puede ocultarse desde una web estándar sin APIs privadas.
+## Comprobaciones pendientes antes de publicar
+
+- Ejecutar `npm ci` y `npm run build` en un entorno con acceso al registro de npm.
+- Verificar las migraciones en el proyecto Supabase y probar login, RLS, comentarios, votos y envío de puntuaciones con cuentas de prueba.
+- Probar la interfaz en iPhone, Android y escritorio; una compilación correcta no sustituye las pruebas reales en dispositivos.
