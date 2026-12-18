@@ -14,9 +14,9 @@ type IncidentUpdate={id:string;incident_id:string;message:string;created_at:stri
 type VoteSummary={likes:number;dislikes:number;mine:number|null};
 const devices:Device[]=['Windows','macOS','Linux','Android','iPhone','Tablet','Chromebook'];
 const statuses=['OPERATIONAL','DEGRADED','MAINTENANCE','DEVELOPMENT','RETIRED','OFFLINE'];
-type Health='CHECKING'|'OPERATIONAL'|'DEGRADED'|'MAINTENANCE'|'OFFLINE';
+type Health='CHECKING'|'OPERATIONAL'|'DEGRADED'|'MAINTENANCE'|'OFFLINE'|'UNAVAILABLE';
 type Score={game_id:string;user_id:string;nickname:string;best_score:number;updated_at:string};
-const statusLabel=(s:string)=>({OPERATIONAL:'OPERATIVO',DEGRADED:'DEGRADADO',MAINTENANCE:'EN MANTENIMIENTO',DEVELOPMENT:'EN DESARROLLO',RETIRED:'ELIMINADO',OFFLINE:'TEMPORALMENTE NO DISPONIBLE',CHECKING:'COMPROBANDO',INVESTIGATING:'INVESTIGANDO'} as Record<string,string>)[s]||'Estado no disponible temporalmente';
+const statusLabel=(s:string)=>({OPERATIONAL:'OPERATIVO',DEGRADED:'DEGRADADO',MAINTENANCE:'EN MANTENIMIENTO',DEVELOPMENT:'EN DESARROLLO',RETIRED:'ELIMINADO',OFFLINE:'TEMPORALMENTE NO DISPONIBLE',CHECKING:'COMPROBANDO',UNAVAILABLE:'ESTADO NO DISPONIBLE TEMPORALMENTE',INVESTIGATING:'INVESTIGANDO'} as Record<string,string>)[s]||'Estado no disponible temporalmente';
 const playable=(g:Game)=>['OPERATIONAL','DEGRADED'].includes(g.status);
 const fallbackGame:Game={id:'skyhop-local',slug:'skyhop',title:'SKYHOP',description:'Un arcade rápido y original: haz ascender a tu pájaro, atraviesa los huecos entre tuberías y supera tu récord.',genre:'Arcade',cover_url:null,devices:[...devices],status:'OPERATIONAL',version:'1.0.0',published_at:'2026-12-18T00:00:00.000Z',known_issues:''};
 const nav:{id:Section;label:string;Icon:any}[]=[
@@ -25,7 +25,7 @@ const nav:{id:Section;label:string;Icon:any}[]=[
 const mobilePrimary:Section[]=['home','explore','quick','library','leaderboards'];
 function detect():Device{const u=navigator.userAgent;if(/iPhone/i.test(u))return'iPhone';if(/iPad|Tablet/i.test(u))return'Tablet';if(/Android/i.test(u))return/Android.*Mobile/i.test(u)?'Android':'Tablet';if(/CrOS/i.test(u))return'Chromebook';if(/Macintosh/i.test(u))return'macOS';if(/Windows/i.test(u))return'Windows';return'Linux'}
 const fmt=(d:string)=>new Intl.DateTimeFormat('es-ES',{dateStyle:'medium',timeStyle:'short'}).format(new Date(d));
-const asset=(g:Game,kind:'hero'|'cover'|'thumbnail'|'icon')=>g.slug==='skyhop'?`/assets/skyhop/${kind}.webp`:(g.cover_url||'/assets/skyhop/cover.webp');
+const asset=(g:Game,kind:'hero'|'cover'|'thumbnail'|'icon')=>g.slug==='skyhop'?`/assets/skyhop/${kind}.webp`:(g.cover_url||'/assets/nexora/game-placeholder.svg');
 const compatible=(g:Game,d:Device)=>g.devices.includes(d);
 const emptyVotes:VoteSummary={likes:0,dislikes:0,mine:null};
 
@@ -54,7 +54,7 @@ export default function App(){
  useEffect(()=>{localStorage.setItem('nexora-library',JSON.stringify(library))},[library]);
  useEffect(()=>{localStorage.setItem('nexora-last-access',JSON.stringify(lastAccess))},[lastAccess]);
  useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(id)},[]);
- const checkHealth=useCallback(async()=>{setHealth('CHECKING');if(!supabase){setHealth('OFFLINE');setHealthAt(new Date().toISOString());return}try{const timeout=new Promise<never>((_,rej)=>setTimeout(()=>rej(new Error('timeout')),6000));const [g,l]=await Promise.race([Promise.all([supabase.from('games').select('id').limit(1),supabase.from('game_leaderboard').select('game_id').limit(1)]),timeout]);setHealth(!g.error&&!l.error?'OPERATIONAL':(!g.error||!l.error?'DEGRADED':'OFFLINE'))}catch{setHealth('OFFLINE')}setHealthAt(new Date().toISOString())},[]);
+ const checkHealth=useCallback(async()=>{setHealth('CHECKING');if(!supabase){setHealth('UNAVAILABLE');setHealthAt(new Date().toISOString());return}try{const timeout=new Promise<never>((_,rej)=>setTimeout(()=>rej(new Error('timeout')),6000));const [g,l]=await Promise.race([Promise.all([supabase.from('games').select('id').limit(1),supabase.from('game_leaderboard').select('game_id').limit(1)]),timeout]);setHealth(!g.error&&!l.error?'OPERATIONAL':(!g.error||!l.error?'DEGRADED':'OFFLINE'))}catch{setHealth('OFFLINE')}setHealthAt(new Date().toISOString())},[]);
  useEffect(()=>{checkHealth()},[checkHealth]);
  const load=useCallback(async()=>{if(!supabase){setLoading(false);return}
   const [gs,rs,is,ius,vs,sc]=await Promise.all([
@@ -217,7 +217,7 @@ export default function App(){
 
    {section==='about'&&<><div className="page-head"><p className="eyebrow">ABOUT</p><h1>Sobre NEXORA</h1><p>Información pública de la plataforma.</p></div>
     <div className="about-grid"><article className="panel"><h2>Qué es NEXORA</h2><p>NEXORA es una plataforma independiente de videojuegos web: descubrir, jugar al instante, votar, comentar y competir en rankings sin instalar nada.</p><p>Objetivo: un launcher rápido y multiplataforma con identidad propia y catálogo original en crecimiento.</p></article>
-    <article className="panel"><h2>Proyecto</h2><dl><div><dt>Versión</dt><dd>NEXORA V1.2</dd></div><div><dt>Catálogo actual</dt><dd>{games.map(g=>g.title).join(', ')}</dd></div><div><dt>Tecnología</dt><dd>React · TypeScript · Vite · Supabase · GitHub Pages</dd></div><div><dt>Privacidad</dt><dd>Apodos públicos, correos nunca visibles, sin mensajes privados</dd></div><div><dt>Créditos</dt><dd>Proyecto creado por Anas · Arte de SKYHOP original</dd></div></dl>
+    <article className="panel"><h2>Proyecto</h2><dl><div><dt>Versión</dt><dd>NEXORA V1.2</dd></div><div><dt>Catálogo actual</dt><dd>{games.map(g=>g.title).join(', ')}</dd></div><div><dt>Tecnología</dt><dd>React · TypeScript · Vite · Supabase · GitHub Pages</dd></div><div><dt>Privacidad</dt><dd>Apodos públicos, correos nunca visibles, sin mensajes privados</dd></div><div><dt>Identidad</dt><dd>Plataforma independiente · Arte original de SKYHOP</dd></div></dl>
     <div className="row"><button onClick={()=>go('status')}>Estado de la plataforma</button><button onClick={()=>go('updates')}>Actualizaciones</button></div></article></div></>}
 
    {section==='account'&&<><div className="page-head"><p className="eyebrow">CUENTA</p><h1>Tu cuenta</h1><p>Una cuenta permite votar y comentar con tu apodo público.</p></div>{authPanel}</>}

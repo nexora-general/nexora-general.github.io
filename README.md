@@ -23,6 +23,17 @@ La migración crea perfiles, roles admin, juegos, votos únicos, comentarios con
 ## Despliegue
 GitHub Actions compila React + TypeScript + Vite y despliega en GitHub Pages al hacer push a `main`.
 
+
+## Rediseño visual V1.2
+- Nueva identidad visual oscura con acentos violeta y lima, jerarquía tipográfica y superficies más limpias.
+- Inicio reorganizado para dar protagonismo al juego destacado, rankings, actividad y estado.
+- Tarjetas, fichas, rankings, comentarios, administración y páginas internas con un sistema visual coherente.
+- Navegación móvil inferior y panel MORE adaptados a pantallas pequeñas y zonas seguras de iOS.
+- Quick Play reajustado para ocupar mejor el espacio disponible en móvil, tablet y escritorio.
+- Eliminado el bloqueo de zoom del viewport para no impedir la ampliación accesible.
+- Las fichas de juegos sin arte propio usan un marcador neutral de NEXORA en lugar de reutilizar la portada de SKYHOP.
+- Corregida la referencia obsoleta al callback de fin de partida de SKYHOP para que el envío de puntuación use siempre la función actual.
+
 ## V1.2
 - Rankings: ejecutar `supabase/migrations/20261218020000_nexora_v1_2_rankings_status.sql` tras las anteriores. Crea `game_scores`, vista `game_leaderboard` (mejor marca por usuario/juego) y RPC `submit_game_score` validada (login, rango 0–10000, juego jugable, límite 20/min y antiduplicado); sin inserción directa desde el cliente.
 - Puntos NEXORA globales: 1000 al primer puesto de cada juego y escala lineal por percentil hasta 0; se suman entre juegos.

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" fill="none">
+ <defs><linearGradient id="g" x1="60" y1="30" x2="1100" y2="650" gradientUnits="userSpaceOnUse"><stop stop-color="#26213f"/><stop offset=".52" stop-color="#171b2b"/><stop offset="1" stop-color="#0c1820"/></linearGradient><radialGradient id="r" cx="0" cy="0" r="1" gradientTransform="matrix(570 310 -250 460 840 120)" gradientUnits="userSpaceOnUse"><stop stop-color="#8d79ff" stop-opacity=".55"/><stop offset="1" stop-color="#8d79ff" stop-opacity="0"/></radialGradient></defs>
+ <path fill="url(#g)" d="M0 0h1200v675H0z"/><path fill="url(#r)" d="M0 0h1200v675H0z"/>
+ <g stroke="#b6aaff" stroke-opacity=".18"><path d="M0 540 330 210l240 240 180-180 450 450"/><circle cx="600" cy="337" r="210"/><circle cx="600" cy="337" r="260"/></g>
+ <rect x="526" y="263" width="148" height="148" rx="38" fill="#8d79ff" fill-opacity=".16" stroke="#b6aaff" stroke-opacity=".55"/>
+ <path d="M557 373V300h16l54 49v-49h16v73h-15l-55-50v50h-16Z" fill="#f4f5fb"/>
+ <text x="600" y="470" fill="#f4f5fb" fill-opacity=".8" font-family="Arial,sans-serif" font-size="19" font-weight="700" letter-spacing="7" text-anchor="middle">NEXORA GAME</text>
+ <text x="600" y="503" fill="#a8afc0" font-family="Arial,sans-serif" font-size="12" letter-spacing="3" text-anchor="middle">ARTWORK NOT AVAILABLE</text>
+</svg>
