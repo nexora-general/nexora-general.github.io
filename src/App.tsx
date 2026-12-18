@@ -156,7 +156,7 @@ export default function App(){
    <button className="account-button" onClick={()=>go('account')}><UserRound size={19}/><span>{user?(nickname||'Cuenta'):'Acceder'}</span></button></div></header>
 
   <main>
-   {!online&&<div className="notice offline-notice" role="status"><WifiOff size={20}/><p><b>Sin conexión.</b> Juegos disponibles sin conexión: {games.filter(isOfflineGame).map(g=>g.title).join(', ')||'ninguno todavía'}. {pendingCount?`${pendingCount} puntuación(es) esperando sincronización.`:'Tus puntuaciones se guardarán y se sincronizarán al volver internet.'}</p></div>}
+   {!online&&<div className="notice offline-notice" role="status"><WifiOff size={20}/><p><b>Sin conexión.</b>{pendingCount?` ${pendingCount} puntuación(es) esperando sincronización.`:''}</p></div>}
    {!backendConfigured&&<div className="notice"><ShieldCheck size={20}/><p><b>Backend pendiente de conexión pública.</b> SKYHOP funciona como invitado; votos y comentarios no muestran cifras inventadas.</p></div>}
    {loading&&<p className="loading">Cargando catálogo…</p>}
 

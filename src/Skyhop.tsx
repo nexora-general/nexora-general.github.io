@@ -1,12 +1,12 @@
 import {useEffect,useRef,useState} from 'react';
-import {Maximize,Pause,Play,RotateCcw} from 'lucide-react';
+import {Maximize,Minimize,Pause,Play,RotateCcw} from 'lucide-react';
 type Phase='ready'|'countdown'|'playing'|'paused'|'over';
 export default function Skyhop({onGameOver}:{onGameOver?:(score:number)=>void}){
  const ref=useRef<HTMLCanvasElement>(null);const shellRef=useRef<HTMLDivElement>(null);const dims=useRef({W:900,H:540});const submitted=useRef(false);const [portrait,setPortrait]=useState(()=>innerHeight>innerWidth);
- const state=useRef({y:240,v:0,pipes:[] as {x:number,gap:number,passed:boolean}[],score:0,t:0});
+ const state=useRef({y:270,v:0,pipes:[{x:648,gap:243,passed:false},{x:908,gap:313,passed:false}],score:0,t:0});
  const [phase,setPhase]=useState<Phase>('ready');const [score,setScore]=useState(0);
- const [best,setBest]=useState(()=>{try{const n=Number(window.localStorage.getItem('nexora-skyhop-best')||0);return Number.isFinite(n)&&n>=0?n:0}catch{return 0}});const [count,setCount]=useState(3);
- const phaseRef=useRef(phase);phaseRef.current=phase;const onGameOverRef=useRef(onGameOver);onGameOverRef.current=onGameOver;
+ const [pseudoFs,setPseudoFs]=useState(false);const [nativeFs,setNativeFs]=useState(false);const [best,setBest]=useState(()=>{try{const n=Number(window.localStorage.getItem('nexora-skyhop-best')||0);return Number.isFinite(n)&&n>=0?n:0}catch{return 0}});const [count,setCount]=useState(3);
+ const phaseRef=useRef(phase);phaseRef.current=phase;const pseudoFsRef=useRef(false);const onGameOverRef=useRef(onGameOver);onGameOverRef.current=onGameOver;
  const flap=()=>{if(phaseRef.current==='playing')state.current.v=-390};
  const start=()=>{submitted.current=false;const {W,H}=dims.current;state.current={y:H/2,v:0,pipes:[{x:W*.72,gap:H*.45,passed:false},{x:W*.72+260,gap:H*.58,passed:false}],score:0,t:0};setScore(0);setCount(3);setPhase('countdown')};
  useEffect(()=>{if(phase!=='countdown')return;const id=setInterval(()=>setCount(c=>{if(c<=1){clearInterval(id);setPhase('playing');return 0}return c-1}),550);return()=>clearInterval(id)},[phase]);
@@ -49,15 +49,19 @@ export default function Skyhop({onGameOver}:{onGameOver?:(score:number)=>void}){
    raf=requestAnimationFrame(draw)};
   raf=requestAnimationFrame(draw);return()=>cancelAnimationFrame(raf)},[]);
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();if(phaseRef.current==='playing')flap();else if(phaseRef.current==='ready'||phaseRef.current==='over')start()}
-   if(e.key.toLowerCase()==='p'||e.key==='Escape'){if(phaseRef.current==='playing')setPhase('paused');else if(phaseRef.current==='paused')setPhase('playing')}};
+   if(e.key==='Escape'&&pseudoFsRef.current){setPseudoFs(false);return}if(e.key.toLowerCase()==='p'||e.key==='Escape'){if(phaseRef.current==='playing')setPhase('paused');else if(phaseRef.current==='paused')setPhase('playing')}};
   addEventListener('keydown',key);return()=>removeEventListener('keydown',key)},[]);
- const fullscreen=async()=>{try{await shellRef.current?.requestFullscreen()}catch{}};
- return <div className={portrait?'game-shell portrait':'game-shell'} ref={shellRef}>
+ const isFs=pseudoFs||nativeFs;
+ useEffect(()=>{pseudoFsRef.current=pseudoFs},[pseudoFs]);
+ useEffect(()=>{const onFs=()=>setNativeFs(Boolean(document.fullscreenElement));document.addEventListener('fullscreenchange',onFs);return()=>document.removeEventListener('fullscreenchange',onFs)},[]);
+ useEffect(()=>{document.body.classList.toggle('nexora-game-fullscreen',isFs);document.documentElement.classList.toggle('nexora-game-fullscreen',isFs);const id=requestAnimationFrame(()=>dispatchEvent(new Event('resize')));return()=>{cancelAnimationFrame(id);document.body.classList.remove('nexora-game-fullscreen');document.documentElement.classList.remove('nexora-game-fullscreen')}},[isFs]);
+ const fullscreen=async()=>{if(nativeFs){try{await document.exitFullscreen()}catch{}return}if(pseudoFs){setPseudoFs(false);return}const el=shellRef.current;if(el&&document.fullscreenEnabled&&typeof el.requestFullscreen==='function'){try{await el.requestFullscreen();return}catch{/* iPhone Safari: pseudo-fullscreen */}}setPseudoFs(true)};
+ return <div className={`game-shell${portrait?' portrait':''}${pseudoFs?' pseudo-fullscreen':''}`} ref={shellRef}>
   <canvas ref={ref} width={900} height={540} aria-label="SKYHOP. Toca o pulsa espacio para ascender"
    onPointerDown={e=>{e.preventDefault();if(phase==='playing')flap()}} onTouchStart={e=>e.preventDefault()}/>
   <div className="game-hud"><span>Puntos <b>{score}</b></span><span>Récord <b>{best}</b></span>
-  {phase==='playing'&&<button onClick={()=>setPhase('paused')} aria-label="Pausar"><Pause size={18}/> Pausa</button>}<button className="fullscreen-btn" onClick={fullscreen} aria-label="Pantalla completa"><Maximize size={18}/></button></div>
-  {phase!=='playing'&&<div className="game-overlay"><img src="/assets/skyhop/cover.webp" alt=""/>
+  {phase==='playing'&&<button onClick={()=>setPhase('paused')} aria-label="Pausar"><Pause size={18}/> Pausa</button>}<button className="fullscreen-btn" onClick={fullscreen} aria-label={isFs?'Salir de pantalla completa':'Pantalla completa'}>{isFs?<Minimize size={18}/>:<Maximize size={18}/>}</button></div>
+  {phase!=='playing'&&<div className="game-overlay">
    {phase==='countdown'?<><h2 className="count">{count}</h2><p>Prepárate…</p></>
    :phase==='paused'?<><h2>Pausa</h2><p>Puntuación {score} · Récord {best}</p><button className="primary" onClick={()=>setPhase('playing')}><Play size={19}/> Seguir jugando</button><button className="ghost-light" onClick={start}><RotateCcw size={18}/> Reiniciar</button></>
    :phase==='over'?<><p className="eyebrow">GAME OVER</p><h2>Fin de la partida</h2><p>Puntuación {score} · Récord {best}</p><button className="primary" onClick={start}><RotateCcw size={19}/> Volver a jugar</button></>

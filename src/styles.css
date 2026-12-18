@@ -74,3 +74,12 @@ button{ -webkit-tap-highlight-color:transparent}button:active:not(:disabled){tra
 @media(prefers-reduced-motion:reduce){.game-card,.card-cover img,button{transition:none!important}}
 
 .offline-notice{border-color:rgba(88,214,192,.45)!important;background:rgba(88,214,192,.08)!important}
+
+/* SKYHOP: escena visible tras el overlay + pseudo-fullscreen iOS */
+.game-overlay{background:rgba(7,10,19,.16);backdrop-filter:none;-webkit-backdrop-filter:none}
+.game-overlay h2,.game-overlay p{text-shadow:0 2px 14px rgba(0,0,0,.75),0 0 34px rgba(0,0,0,.45)}
+.game-shell.pseudo-fullscreen{position:fixed;inset:0;z-index:9999;width:100vw;width:100dvw;height:100vh;height:100dvh;min-height:100vh;min-height:100dvh;max-height:none;border:0;border-radius:0;margin:0}
+.game-shell:fullscreen{width:100%;height:100%;min-height:100%;border:0;border-radius:0}
+body.nexora-game-fullscreen{overflow:hidden;padding-bottom:0!important}
+body.nexora-game-fullscreen .topbar,body.nexora-game-fullscreen .mobile-nav,body.nexora-game-fullscreen footer{display:none!important}
+.game-shell.pseudo-fullscreen .game-hud{top:calc(10px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right))}
