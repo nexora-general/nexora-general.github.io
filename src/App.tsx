@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import type {User} from '@supabase/supabase-js';
-import {Bookmark,BookmarkCheck,ChevronRight,Clock3,Compass,Flag,Gamepad2,Home,Info,LayoutGrid,LibraryBig,MonitorSmartphone,MoreHorizontal,Play,Search,ShieldCheck,ThumbsDown,Trophy,ThumbsUp,UserRound,Wifi,Wrench,X,Zap} from 'lucide-react';
+import {Bookmark,BookmarkCheck,ChevronRight,Clock3,Compass,Flag,Gamepad2,Home,Info,LayoutGrid,LibraryBig,MonitorSmartphone,MoreHorizontal,Play,Search,ShieldCheck,ThumbsDown,Trophy,ThumbsUp,UserRound,Wifi,WifiOff,Wrench,X,Zap} from 'lucide-react';
 import Skyhop from './Skyhop';
 import {backendConfigured,supabase,supabaseUrl} from './supabase';
 
@@ -18,6 +18,11 @@ type Health='CHECKING'|'OPERATIONAL'|'DEGRADED'|'MAINTENANCE'|'OFFLINE'|'UNAVAIL
 type Score={game_id:string;user_id:string;nickname:string;best_score:number;updated_at:string};
 const statusLabel=(s:string)=>({OPERATIONAL:'OPERATIVO',DEGRADED:'DEGRADADO',MAINTENANCE:'EN MANTENIMIENTO',DEVELOPMENT:'EN DESARROLLO',RETIRED:'ELIMINADO',OFFLINE:'TEMPORALMENTE NO DISPONIBLE',CHECKING:'COMPROBANDO',UNAVAILABLE:'ESTADO NO DISPONIBLE TEMPORALMENTE',INVESTIGATING:'INVESTIGANDO'} as Record<string,string>)[s]||'Estado no disponible temporalmente';
 const hasGameEngine=(g:Game)=>g.slug==='skyhop';
+// Juegos marcados para funcionar sin conexión. Añadir aquí el slug cuando su motor y recursos estén cacheados.
+const OFFLINE_GAMES=new Set(['skyhop']);
+const isOfflineGame=(g:Game)=>OFFLINE_GAMES.has(g.slug);
+type PendingScore={game_id:string;slug:string;score:number;user_id:string;queued_at:string};
+const PENDING_KEY='nexora-pending-scores';
 const playable=(g:Game)=>hasGameEngine(g)&&['OPERATIONAL','DEGRADED'].includes(g.status);
 const launchLabel=(g:Game)=>!hasGameEngine(g)?'Próximamente':playable(g)?'Jugar':statusLabel(g.status);
 const fallbackGame:Game={id:'skyhop-local',slug:'skyhop',title:'SKYHOP',description:'Un arcade rápido y original: haz ascender a tu pájaro, atraviesa los huecos entre tuberías y supera tu récord.',genre:'Arcade',cover_url:null,devices:[...devices],status:'OPERATIONAL',version:'1.0.0',published_at:'2026-12-18T00:00:00.000Z',known_issues:''};
@@ -43,8 +48,8 @@ export default function App(){
  const [releases,setReleases]=useState<Release[]>([]);const [incidents,setIncidents]=useState<Incident[]>([]);const [incidentUpdates,setIncidentUpdates]=useState<IncidentUpdate[]>([]);const [isAdmin,setIsAdmin]=useState(false);
  const [library,setLibrary]=useState<string[]>(()=>{const v=readStorage<unknown>('nexora-library',[]);return Array.isArray(v)?v.filter((x):x is string=>typeof x==='string'):[]});
  const [lastAccess,setLastAccess]=useState<Record<string,string>>(()=>{const v=readStorage<unknown>('nexora-last-access',{});return v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,string>:{} });
- const [now,setNow]=useState(Date.now());const [health,setHealth]=useState<Health>('CHECKING');const [healthAt,setHealthAt]=useState<string|null>(null);const [moreOpen,setMoreOpen]=useState(false);const [scores,setScores]=useState<Score[]>([]);const [rankQuery,setRankQuery]=useState('');const [rankTab,setRankTab]=useState<'game'|'global'>('game');const [loading,setLoading]=useState(backendConfigured);
- const userRef=useRef<User|null>(null);userRef.current=user;
+ const [now,setNow]=useState(Date.now());const [health,setHealth]=useState<Health>('CHECKING');const [healthAt,setHealthAt]=useState<string|null>(null);const [moreOpen,setMoreOpen]=useState(false);const [scores,setScores]=useState<Score[]>([]);const [rankQuery,setRankQuery]=useState('');const [rankTab,setRankTab]=useState<'game'|'global'>('game');const [loading,setLoading]=useState(backendConfigured);const [online,setOnline]=useState(()=>navigator.onLine);const [pendingCount,setPendingCount]=useState(()=>{const v=readStorage<unknown>(PENDING_KEY,[]);return Array.isArray(v)?v.length:0});
+ const userRef=useRef<User|null>(null);userRef.current=user;const gamesRef=useRef<Game[]>(games);gamesRef.current=games;
  const genres=useMemo(()=>['Todos',...Array.from(new Set(games.map(g=>g.genre)))],[games]);
  const votes=voteMap[selected.id]||emptyVotes;
  const visible=useMemo(()=>{const df=deviceFilter==='mine'?device:deviceFilter;const list=games.filter(g=>(df==='all'||compatible(g,df))&&(genre==='Todos'||g.genre===genre)&&(g.title+' '+g.description+' '+g.genre).toLowerCase().includes(query.trim().toLowerCase()));
@@ -90,7 +95,12 @@ export default function App(){
   supabase.from('profiles').select('nickname').eq('id',user.id).maybeSingle().then(({data})=>data&&setNickname(data.nickname))},[user]);
  const signIn=async(signup=false)=>{if(!supabase){setAuthMsg('La autenticación no está conectada.');return}setAuthMsg('');const cleanEmail=email.trim().toLowerCase();const cleanNickname=(nickname.trim()||cleanEmail.split('@')[0]).slice(0,30);if(!cleanEmail||!password){setAuthMsg('Escribe tu correo y contraseña.');return}if(signup&&cleanNickname.length<2){setAuthMsg('El apodo debe tener al menos 2 caracteres.');return}try{const result=signup?await supabase.auth.signUp({email:cleanEmail,password,options:{data:{nickname:cleanNickname}}}):await supabase.auth.signInWithPassword({email:cleanEmail,password});setAuthMsg(result.error?result.error.message:signup?'Cuenta creada. Revisa tu correo si se pide confirmación.':'Sesión iniciada.');if(!result.error&&!signup)go('home')}catch(error){setAuthMsg(error instanceof Error?error.message:'No se pudo completar la autenticación.')}};
  const vote=async(g:Game,value:number)=>{if(!supabase||!user||g.id==='skyhop-local'){if(!user)go('account');return}try{const mine=voteMap[g.id]?.mine;const result=mine===value?await supabase.from('game_votes').delete().eq('game_id',g.id).eq('user_id',user.id):await supabase.from('game_votes').upsert({game_id:g.id,user_id:user.id,value});if(result.error)setAuthMsg(result.error.message);else setAuthMsg(mine===value?'Voto retirado.':'Voto guardado.');await load()}catch(error){setAuthMsg(error instanceof Error?error.message:'No se pudo guardar el voto.')}};
- const submitScore=useCallback(async(score:number)=>{if(!supabase||!userRef.current||selected.id==='skyhop-local'||score<=0)return;try{const {error}=await supabase.rpc('submit_game_score',{p_game_id:selected.id,p_score:score});if(error)setAuthMsg('No se pudo guardar la puntuación: '+error.message);else await load()}catch(error){setAuthMsg(error instanceof Error?error.message:'No se pudo enviar la puntuación.')}},[selected.id,load]);
+ const queueScore=useCallback((score:number)=>{const u=userRef.current;if(!u||score<=0)return;const item:PendingScore={game_id:selected.id,slug:selected.slug,score,user_id:u.id,queued_at:new Date().toISOString()};const cur=readStorage<unknown>(PENDING_KEY,[]);const list=Array.isArray(cur)?cur as PendingScore[]:[];list.push(item);writeStorage(PENDING_KEY,list);setPendingCount(list.length);setAuthMsg('Sin conexión: puntuación guardada en este dispositivo. Se sincronizará al volver internet.')},[selected.id,selected.slug]);
+ const syncPending=useCallback(async()=>{if(!supabase||!navigator.onLine||!userRef.current)return;const cur=readStorage<unknown>(PENDING_KEY,[]);if(!Array.isArray(cur)||!cur.length)return;const mine=(cur as PendingScore[]).filter(x=>x.user_id===userRef.current?.id);const rest=(cur as PendingScore[]).filter(x=>x.user_id!==userRef.current?.id);const failed:PendingScore[]=[];let sent=0;
+  for(const item of mine){const gid=item.game_id!=='skyhop-local'?item.game_id:gamesRef.current.find(g=>g.slug===item.slug)?.id;if(!gid||gid==='skyhop-local'){failed.push(item);continue}try{const {error}=await supabase.rpc('submit_game_score',{p_game_id:gid,p_score:item.score});if(error)failed.push(item);else sent++}catch{failed.push(item)}}
+  const left=[...rest,...failed];writeStorage(PENDING_KEY,left);setPendingCount(left.length);if(sent){setAuthMsg(sent===1?'Puntuación offline sincronizada.':`${sent} puntuaciones offline sincronizadas.`);await load()}},[load]);
+ useEffect(()=>{const on=()=>{setOnline(true);syncPending()};const off=()=>setOnline(false);window.addEventListener('online',on);window.addEventListener('offline',off);if(navigator.onLine)syncPending();return()=>{window.removeEventListener('online',on);window.removeEventListener('offline',off)}},[syncPending,user?.id]);
+ const submitScore=useCallback(async(score:number)=>{if(!userRef.current||score<=0)return;if(!navigator.onLine){queueScore(score);return}if(!supabase||selected.id==='skyhop-local'){queueScore(score);return}try{const {error}=await supabase.rpc('submit_game_score',{p_game_id:selected.id,p_score:score});if(error){queueScore(score)}else await load()}catch{queueScore(score)}},[selected.id,load,queueScore]);
  const publish=async()=>{if(!supabase||!user||!comment.trim())return;try{const {error}=await supabase.from('game_comments').insert({game_id:selected.id,user_id:user.id,body:comment.trim()});if(error)setAuthMsg(error.message);else{setComment('');setAuthMsg('Comentario publicado.');await loadComments(selected.id)}}catch(error){setAuthMsg(error instanceof Error?error.message:'No se pudo publicar el comentario.')}};
  const saveEdit=async(id:string)=>{if(!supabase||!editBody.trim())return;try{const {error}=await supabase.from('game_comments').update({body:editBody.trim()}).eq('id',id);if(error)setAuthMsg(error.message);else{setEditing(null);setAuthMsg('Comentario actualizado.')}await loadComments(selected.id)}catch(error){setAuthMsg(error instanceof Error?error.message:'No se pudo editar el comentario.')}};
  const removeComment=async(id:string)=>{if(!supabase||!confirm('¿Eliminar este comentario?'))return;const {error}=await supabase.from('game_comments').delete().eq('id',id);if(error)setAuthMsg(error.message);else setAuthMsg('Comentario eliminado.');loadComments(selected.id)};
@@ -106,7 +116,7 @@ export default function App(){
  const statusBadge=(s:string)=><span className={`status status-${s.toLowerCase()}`}><span className="status-dot"/>{statusLabel(s)}</span>;
  const gameCard=(g:Game)=><article className="game-card" key={g.id}>
   <button className="card-cover" onClick={()=>openGame(g)} aria-label={`Abrir ficha de ${g.title}`}><img src={asset(g,'thumbnail')} alt={`Portada de ${g.title}`} loading="lazy" width="800" height="450"/><span className="cover-shade"/><span className="cover-status">{statusBadge(g.status)}</span></button>
-  <div className="card-body"><div className="card-title"><div><h3>{g.title}</h3><p className="meta">{g.genre} · v{g.version}</p></div>{voteButtons(g)}</div>
+  <div className="card-body"><div className="card-title"><div><h3>{g.title}</h3><p className="meta">{g.genre} · v{g.version}{isOfflineGame(g)?' · Sin conexión':''}</p></div>{voteButtons(g)}</div>
   <p className="description">{g.description}</p><p className="compat">{compatible(g,device)?`Compatible con ${device}`:`No declarado para ${device}`} · {g.devices.join(', ')}</p>
   <div className="card-actions"><button className="primary" disabled={!playable(g)} onClick={()=>play(g)}><Play size={18}/> {launchLabel(g)}</button><button onClick={()=>openGame(g)}>Ficha</button>
   <button className="icon-button" onClick={()=>toggleLibrary(g)} aria-label={library.includes(g.slug)?'Quitar de Library':'Guardar en Library'}>{library.includes(g.slug)?<BookmarkCheck size={20}/>:<Bookmark size={20}/>}</button></div></div></article>;
@@ -146,6 +156,7 @@ export default function App(){
    <button className="account-button" onClick={()=>go('account')}><UserRound size={19}/><span>{user?(nickname||'Cuenta'):'Acceder'}</span></button></div></header>
 
   <main>
+   {!online&&<div className="notice offline-notice" role="status"><WifiOff size={20}/><p><b>Sin conexión.</b> Juegos disponibles sin conexión: {games.filter(isOfflineGame).map(g=>g.title).join(', ')||'ninguno todavía'}. {pendingCount?`${pendingCount} puntuación(es) esperando sincronización.`:'Tus puntuaciones se guardarán y se sincronizarán al volver internet.'}</p></div>}
    {!backendConfigured&&<div className="notice"><ShieldCheck size={20}/><p><b>Backend pendiente de conexión pública.</b> SKYHOP funciona como invitado; votos y comentarios no muestran cifras inventadas.</p></div>}
    {loading&&<p className="loading">Cargando catálogo…</p>}
 

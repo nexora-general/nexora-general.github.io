@@ -72,3 +72,5 @@ button{ -webkit-tap-highlight-color:transparent}button:active:not(:disabled){tra
 }
 @media(max-width:390px){.game-card{grid-template-columns:104px minmax(0,1fr)}.card-body{padding:9px}.card-title h3{font-size:15px}.card-actions button{padding-inline:6px!important}}
 @media(prefers-reduced-motion:reduce){.game-card,.card-cover img,button{transition:none!important}}
+
+.offline-notice{border-color:rgba(88,214,192,.45)!important;background:rgba(88,214,192,.08)!important}
