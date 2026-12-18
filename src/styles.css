@@ -73,3 +73,27 @@ dl{display:grid;gap:12px;margin:18px 0}dl div{display:flex;justify-content:space
 @media(max-width:430px){.device-grid{grid-template-columns:1fr}.card-actions{flex-wrap:wrap}.card-actions .primary{flex-basis:100%}.hero-copy h2{font-size:46px}.welcome h1{font-size:34px}}
 @media(min-width:721px) and (max-width:900px){.games-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+/* NEXORA V1.2: móvil, zoom, rankings, juego grande */
+html,body{overflow-x:clip;overscroll-behavior-y:none;touch-action:manipulation;-webkit-text-size-adjust:100%}
+button,a,input,select,textarea,label{touch-action:manipulation}
+input,select,textarea{font-size:16px} /* evita zoom automático iOS al enfocar */
+main{padding-bottom:28px}footer{margin-top:36px}
+.status-checking{color:#9db4ff}.status-offline{color:var(--danger);border-color:rgba(255,107,122,.5)}.status-development{color:#c4b5fd}
+.home-activity{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:34px}.activity-card{margin:0}.mini-ranking{list-style:none;padding:0;margin:0 0 16px;display:grid;gap:9px}.mini-ranking li{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 13px}.mini-ranking span{flex:1}
+.ranking-filters{grid-template-columns:minmax(240px,1fr) 220px}.ranking-note{margin:0 0 14px}.ranking-panel{margin:0}.my-rank{background:#211d3d;border:1px solid var(--brand);border-radius:12px;padding:12px 14px;font-weight:850}
+.ranking-list{list-style:none;padding:0;margin:0}.ranking-list li{display:flex;align-items:center;gap:13px;padding:13px 8px;border-top:1px solid var(--border)}.ranking-list li:first-child{border-top:0}.ranking-list li.me{background:rgba(136,117,255,.1);border-radius:12px}.rank-pos{width:34px;text-align:center;font-size:19px;color:var(--accent)}.avatar.small{width:40px;height:40px}.rank-name{flex:1;display:grid}.rank-name small{font-weight:650}
+.quick-layout{grid-template-columns:minmax(0,1fr) 300px}.game-shell{width:100%;height:min(74dvh,760px);min-height:480px}.game-shell canvas{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto}.game-shell:fullscreen{height:100%;border-radius:0;border:0}.fullscreen-btn{margin-left:0!important}.game-hud button{pointer-events:auto}
+@media(max-width:720px){
+ main{padding:14px 12px 22px}body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+ .welcome h1{font-size:30px}.welcome p{margin:6px 0}.welcome-stats{display:none}
+ .hero>img{aspect-ratio:16/11}.hero-overlay{padding:16px}.hero-copy h2{font-size:40px}.hero-copy>p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .home-activity{grid-template-columns:1fr;gap:12px;margin-top:22px}.content-section{margin-top:24px}
+ .games-grid{gap:12px}.game-card{display:grid;grid-template-columns:138px minmax(0,1fr)}.card-cover img{height:100%;aspect-ratio:auto}.cover-status{display:none}.card-body{padding:12px}.card-title h3{font-size:19px}.description{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:8px 0}.compat{display:none}.card-actions{margin-top:10px}.card-actions button{padding:8px 10px!important}.vote-row .vote{min-width:54px;padding:6px 8px!important}
+ .quick-layout{gap:12px}.game-shell{height:calc(100dvh - 238px);min-height:430px;margin-inline:0}.game-shell.portrait{height:calc(100dvh - 218px)}
+ .mobile-nav{grid-template-columns:repeat(6,1fr);padding-inline:4px}.mobile-nav button{font-size:9px;min-height:56px}
+ .ranking-filters{grid-template-columns:1fr}.ranking-list li{gap:9px;padding-inline:2px}.rank-pos{width:26px}
+ .page-head{margin-bottom:18px}.page-head h1{font-size:34px}.panel{padding:16px}.release{padding:16px}
+ footer{margin-top:28px;padding-bottom:6px}
+}
+@media(max-width:720px) and (orientation:landscape){.game-shell,.game-shell.portrait{height:calc(100dvh - 150px);min-height:300px}.topbar{padding-block:6px}}

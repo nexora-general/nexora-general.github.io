@@ -1,24 +1,25 @@
 import {useEffect,useRef,useState} from 'react';
-import {Pause,Play,RotateCcw} from 'lucide-react';
+import {Maximize,Pause,Play,RotateCcw} from 'lucide-react';
 type Phase='ready'|'countdown'|'playing'|'paused'|'over';
-export default function Skyhop(){
- const ref=useRef<HTMLCanvasElement>(null);
+export default function Skyhop({onGameOver}:{onGameOver?:(score:number)=>void}){
+ const ref=useRef<HTMLCanvasElement>(null);const shellRef=useRef<HTMLDivElement>(null);const dims=useRef({W:900,H:540});const submitted=useRef(false);const [portrait,setPortrait]=useState(()=>innerHeight>innerWidth);
  const state=useRef({y:240,v:0,pipes:[] as {x:number,gap:number,passed:boolean}[],score:0,t:0});
  const [phase,setPhase]=useState<Phase>('ready');const [score,setScore]=useState(0);
  const [best,setBest]=useState(()=>Number(localStorage.getItem('nexora-skyhop-best')||0));const [count,setCount]=useState(3);
  const phaseRef=useRef(phase);phaseRef.current=phase;
  const flap=()=>{if(phaseRef.current==='playing')state.current.v=-390};
- const start=()=>{state.current={y:240,v:0,pipes:[{x:560,gap:230,passed:false},{x:820,gap:300,passed:false}],score:0,t:0};setScore(0);setCount(3);setPhase('countdown')};
+ const start=()=>{submitted.current=false;const {W,H}=dims.current;state.current={y:H/2,v:0,pipes:[{x:W*.72,gap:H*.45,passed:false},{x:W*.72+260,gap:H*.58,passed:false}],score:0,t:0};setScore(0);setCount(3);setPhase('countdown')};
  useEffect(()=>{if(phase!=='countdown')return;const id=setInterval(()=>setCount(c=>{if(c<=1){clearInterval(id);setPhase('playing');return 0}return c-1}),550);return()=>clearInterval(id)},[phase]);
  useEffect(()=>{const onVis=()=>{if(document.hidden&&phaseRef.current==='playing')setPhase('paused')};document.addEventListener('visibilitychange',onVis);return()=>document.removeEventListener('visibilitychange',onVis)},[]);
+ useEffect(()=>{const update=()=>{const p=innerHeight>innerWidth;setPortrait(p);dims.current=p?{W:540,H:760}:{W:900,H:540};if(ref.current){ref.current.width=dims.current.W;ref.current.height=dims.current.H}};update();addEventListener('resize',update);addEventListener('orientationchange',update);return()=>{removeEventListener('resize',update);removeEventListener('orientationchange',update)}},[]);
  useEffect(()=>{const cv=ref.current!;const ctx=cv.getContext('2d')!;let raf=0,last=performance.now();
-  const draw=(now:number)=>{const dt=Math.min(.033,(now-last)/1000);last=now;const s=state.current;const W=900,H=540;
+  const draw=(now:number)=>{const dt=Math.min(.033,(now-last)/1000);last=now;const s=state.current;const {W,H}=dims.current;const birdX=W<700?W*.26:150;
    if(phaseRef.current==='playing'){s.t+=dt;s.v+=980*dt;s.y+=s.v*dt;
-    for(const p of s.pipes){p.x-=205*dt;if(!p.passed&&p.x<150){p.passed=true;s.score++;setScore(s.score)}}
+    for(const p of s.pipes){p.x-=205*dt;if(!p.passed&&p.x<birdX){p.passed=true;s.score++;setScore(s.score)}}
     s.pipes=s.pipes.filter(p=>p.x>-90);
-    if(s.pipes.length<3)s.pipes.push({x:Math.max(900,...s.pipes.map(p=>p.x+260)),gap:150+Math.random()*240,passed:false});
-    const hit=s.y<22||s.y>H-72||s.pipes.some(p=>150+24>p.x&&150-24<p.x+74&&(s.y-20<p.gap-82||s.y+20>p.gap+82));
-    if(hit){setPhase('over');setBest(b=>{const n=Math.max(b,s.score);localStorage.setItem('nexora-skyhop-best',String(n));return n})}}
+    if(s.pipes.length<3)s.pipes.push({x:Math.max(W,...s.pipes.map(p=>p.x+260)),gap:130+Math.random()*Math.max(120,H-300),passed:false});
+    const hit=s.y<22||s.y>H-72||s.pipes.some(p=>birdX+24>p.x&&birdX-24<p.x+74&&(s.y-20<p.gap-82||s.y+20>p.gap+82));
+    if(hit){setPhase('over');if(!submitted.current){submitted.current=true;onGameOver?.(s.score)}setBest(b=>{const n=Math.max(b,s.score);localStorage.setItem('nexora-skyhop-best',String(n));return n})}}
    const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#17233f');sky.addColorStop(.55,'#28506f');sky.addColorStop(1,'#58a6a0');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
    const sun=ctx.createRadialGradient(745,92,8,745,92,150);sun.addColorStop(0,'rgba(255,226,160,.95)');sun.addColorStop(.18,'rgba(255,205,120,.55)');sun.addColorStop(1,'rgba(255,205,120,0)');ctx.fillStyle=sun;ctx.fillRect(560,0,340,300);
    ctx.fillStyle='rgba(255,255,255,.82)';
@@ -36,7 +37,7 @@ export default function Skyhop(){
     ctx.fillStyle='rgba(255,255,255,.2)';ctx.fillRect(p.x+12,0,9,Math.max(0,p.gap-82));ctx.fillRect(p.x+12,p.gap+82,9,Math.max(0,H-p.gap-137))}
    ctx.fillStyle='#12352f';ctx.fillRect(0,H-55,W,55);ctx.fillStyle='#58D6C0';ctx.fillRect(0,H-55,W,5);
    ctx.fillStyle='rgba(255,255,255,.16)';for(let i=0;i<18;i++){const x=((i*67-(s.t*205)%67)+W+67)%(W+67)-34;ctx.fillRect(x,H-34,34,5)}
-   ctx.save();ctx.translate(150,s.y);ctx.rotate(Math.max(-.45,Math.min(.8,s.v/650)));
+   ctx.save();ctx.translate(birdX,s.y);ctx.rotate(Math.max(-.45,Math.min(.8,s.v/650)));
    ctx.shadowColor='rgba(0,0,0,.35)';ctx.shadowBlur=14;ctx.shadowOffsetY=7;
    ctx.fillStyle='#FFD166';ctx.beginPath();ctx.ellipse(0,0,28,22,0,0,7);ctx.fill();
    ctx.fillStyle='#FFF3C4';ctx.beginPath();ctx.ellipse(5,8,17,11,-.15,0,7);ctx.fill();
@@ -50,11 +51,12 @@ export default function Skyhop(){
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.code==='Space'||e.code==='ArrowUp'){e.preventDefault();if(phaseRef.current==='playing')flap();else if(phaseRef.current==='ready'||phaseRef.current==='over')start()}
    if(e.key.toLowerCase()==='p'||e.key==='Escape'){if(phaseRef.current==='playing')setPhase('paused');else if(phaseRef.current==='paused')setPhase('playing')}};
   addEventListener('keydown',key);return()=>removeEventListener('keydown',key)},[]);
- return <div className="game-shell">
+ const fullscreen=async()=>{try{await shellRef.current?.requestFullscreen()}catch{}};
+ return <div className={portrait?'game-shell portrait':'game-shell'} ref={shellRef}>
   <canvas ref={ref} width={900} height={540} aria-label="SKYHOP. Toca o pulsa espacio para ascender"
    onPointerDown={e=>{e.preventDefault();if(phase==='playing')flap()}} onTouchStart={e=>e.preventDefault()}/>
   <div className="game-hud"><span>Puntos <b>{score}</b></span><span>Récord <b>{best}</b></span>
-  {phase==='playing'&&<button onClick={()=>setPhase('paused')} aria-label="Pausar"><Pause size={18}/> Pausa</button>}</div>
+  {phase==='playing'&&<button onClick={()=>setPhase('paused')} aria-label="Pausar"><Pause size={18}/> Pausa</button>}<button className="fullscreen-btn" onClick={fullscreen} aria-label="Pantalla completa"><Maximize size={18}/></button></div>
   {phase!=='playing'&&<div className="game-overlay"><img src="/assets/skyhop/cover.webp" alt=""/>
    {phase==='countdown'?<><h2 className="count">{count}</h2><p>Prepárate…</p></>
    :phase==='paused'?<><h2>Pausa</h2><p>Puntuación {score} · Récord {best}</p><button className="primary" onClick={()=>setPhase('playing')}><Play size={19}/> Seguir jugando</button><button className="ghost-light" onClick={start}><RotateCcw size={18}/> Reiniciar</button></>
