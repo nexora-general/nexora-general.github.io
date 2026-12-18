@@ -54,7 +54,7 @@ export default function App(){
  useEffect(()=>{localStorage.setItem('nexora-library',JSON.stringify(library))},[library]);
  useEffect(()=>{localStorage.setItem('nexora-last-access',JSON.stringify(lastAccess))},[lastAccess]);
  useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(id)},[]);
- const checkHealth=useCallback(async()=>{setHealth('CHECKING');if(!supabase){setHealth('OFFLINE');setHealthAt(new Date().toISOString());return}try{const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),6000);const r=await fetch(supabaseUrl+'/auth/v1/health',{signal:ctl.signal});clearTimeout(timer);const {error}=await supabase.from('games').select('id',{count:'exact',head:true});setHealth(r.ok&&!error?'OPERATIONAL':(r.ok||!error?'DEGRADED':'OFFLINE'))}catch{setHealth('OFFLINE')}setHealthAt(new Date().toISOString())},[]);
+ const checkHealth=useCallback(async()=>{setHealth('CHECKING');if(!supabase){setHealth('OFFLINE');setHealthAt(new Date().toISOString());return}try{const timeout=new Promise<never>((_,rej)=>setTimeout(()=>rej(new Error('timeout')),6000));const [g,l]=await Promise.race([Promise.all([supabase.from('games').select('id').limit(1),supabase.from('game_leaderboard').select('game_id').limit(1)]),timeout]);setHealth(!g.error&&!l.error?'OPERATIONAL':(!g.error||!l.error?'DEGRADED':'OFFLINE'))}catch{setHealth('OFFLINE')}setHealthAt(new Date().toISOString())},[]);
  useEffect(()=>{checkHealth()},[checkHealth]);
  const load=useCallback(async()=>{if(!supabase){setLoading(false);return}
   const [gs,rs,is,ius,vs,sc]=await Promise.all([
@@ -181,7 +181,7 @@ export default function App(){
 
    {section==='quick'&&<><div className="page-head compact"><p className="eyebrow">QUICK PLAY</p><h1>{selected.title}</h1><p>Espacio o clic en ordenador. Toca la pantalla en móvil. Pulsa P o el botón para pausar.</p></div>
     <div className="quick-layout"><Skyhop onGameOver={submitScore}/><aside className="panel quick-info"><img src={asset(selected,'icon')} alt={`Icono de ${selected.title}`} width="512" height="512"/><h2>{selected.title}</h2><p>{selected.description}</p>
-    <dl><div><dt>Género</dt><dd>{selected.genre}</dd></div><div><dt>Versión</dt><dd>v{selected.version}</dd></div><div><dt>Estado</dt><dd>{selected.status}</dd></div><div><dt>Dispositivos</dt><dd>{selected.devices.join(', ')}</dd></div></dl>
+    <dl><div><dt>Género</dt><dd>{selected.genre}</dd></div><div><dt>Versión</dt><dd>v{selected.version}</dd></div><div><dt>Estado</dt><dd>{statusLabel(selected.status)}</dd></div><div><dt>Dispositivos</dt><dd>{selected.devices.join(', ')}</dd></div></dl>
     {voteButtons(selected,true)}<div className="row"><button onClick={()=>openGame(selected)}>Ficha completa</button><button onClick={()=>toggleLibrary(selected)}>{library.includes(selected.slug)?'Quitar de Library':'Guardar'}</button></div></aside></div></>}
 
    {section==='library'&&<><div className="page-head"><p className="eyebrow">LIBRARY</p><h1>Tu biblioteca</h1><p>Juegos guardados en este navegador, con acceso rápido y último acceso.</p></div>
@@ -208,7 +208,7 @@ export default function App(){
     {releases.length?releases.map(releaseCard):<p className="empty">Todavía no hay publicaciones devueltas por el backend.</p>}</>}
 
    {section==='status'&&<><div className="page-head"><p className="eyebrow">NEXORA STATUS</p><h1>Centro de estado</h1><p>Última comprobación del backend: {healthAt?fmt(healthAt):'sin comprobación válida'}.</p></div>
-    <div className="status-grid"><article className="panel"><Wifi/><h2>Backend Supabase</h2>{statusBadge(health)}<p>Comprobación de salud de Auth. No equivale al estado interno de un juego.</p><button onClick={checkHealth}>Comprobar ahora</button></article>
+    <div className="status-grid"><article className="panel"><Wifi/><h2>Backend Supabase</h2>{statusBadge(health)}<p>Comprobación real de base de datos y rankings. No equivale al estado interno de un juego.</p><button onClick={checkHealth}>Comprobar ahora</button></article>
     <article className="panel"><Gamepad2/><h2>Alojamiento web</h2>{statusBadge('OPERATIONAL')}<p>Esta página ha cargado desde GitHub Pages en tu navegador.</p></article>
     {games.map(g=><article className="panel" key={g.id}><img className="status-icon" src={asset(g,'icon')} alt=""/><h2>{g.title}</h2>{statusBadge(g.status)}<p>{g.known_issues||'Sin problemas conocidos publicados.'}</p><small>Versión v{g.version} · Publicado {fmt(g.published_at)}</small></article>)}</div>
     <section className="content-section"><h2>Incidencias e historial</h2>{incidents.length?incidents.map(i=>{const g=games.find(x=>x.id===i.game_id);return <article className="release" key={i.id}><div className="release-mark">{i.status}</div><div>
@@ -232,7 +232,7 @@ export default function App(){
     <div className="tabs" role="tablist"><button className={detailTab==='overview'?'active':''} onClick={()=>setDetailTab('overview')}>Resumen</button>
     <button className={detailTab==='comments'?'active':''} onClick={()=>setDetailTab('comments')}>Comentarios ({comments.length})</button>
     <button className={detailTab==='updates'?'active':''} onClick={()=>setDetailTab('updates')}>Actualizaciones</button></div>
-    {detailTab==='overview'&&<div className="detail-grid"><article className="panel"><h2>Información</h2><dl><div><dt>Género</dt><dd>{selected.genre}</dd></div><div><dt>Estado</dt><dd>{selected.status}</dd></div>
+    {detailTab==='overview'&&<div className="detail-grid"><article className="panel"><h2>Información</h2><dl><div><dt>Género</dt><dd>{selected.genre}</dd></div><div><dt>Estado</dt><dd>{statusLabel(selected.status)}</dd></div>
      <div><dt>Versión</dt><dd>v{selected.version}</dd></div><div><dt>Compatibilidad</dt><dd>{selected.devices.join(', ')}</dd></div><div><dt>Problemas conocidos</dt><dd>{selected.known_issues||'Ninguno'}</dd></div></dl></article>
      <article className="panel"><h2>Valoración de la comunidad</h2>{voteButtons(selected,true)}<p>{user?'Puedes cambiar tu voto o retirarlo pulsando de nuevo.':'Inicia sesión para votar. Los contadores son reales.'}</p></article></div>}
     {detailTab==='comments'&&commentsBlock}

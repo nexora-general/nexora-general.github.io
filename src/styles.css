@@ -97,3 +97,14 @@ main{padding-bottom:28px}footer{margin-top:36px}
  footer{margin-top:28px;padding-bottom:6px}
 }
 @media(max-width:720px) and (orientation:landscape){.game-shell,.game-shell.portrait{height:calc(100dvh - 150px);min-height:300px}.topbar{padding-block:6px}}
+
+/* V1.2.1 fix Quick Play móvil: una columna, juego ancho completo */
+@media(max-width:900px){.quick-layout{grid-template-columns:minmax(0,1fr)!important}.quick-info{order:2}}
+@media(max-width:720px){
+ .page-head.compact{margin:4px 0 12px}.page-head.compact h1{font-size:30px;margin:2px 0}.page-head.compact p{margin:4px 0;font-size:14px;line-height:1.4}
+ .quick-layout{display:grid;grid-template-columns:minmax(0,1fr)!important;gap:14px;width:100%}
+ .game-shell{width:100%;height:calc(100dvh - 330px);min-height:380px;max-height:620px}
+ .game-shell.portrait{height:calc(100dvh - 310px)}
+ .quick-info{display:block;padding:16px}.quick-info>img{width:64px;height:64px;border-radius:16px;float:left;margin:0 14px 8px 0}.quick-info h2{font-size:22px;margin:4px 0}.quick-info dl{clear:both}.quick-info dd{text-align:right;overflow-wrap:anywhere}
+}
+@media(max-width:720px) and (orientation:landscape){.game-shell,.game-shell.portrait{height:calc(100dvh - 170px);min-height:280px}}
