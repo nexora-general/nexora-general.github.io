@@ -1,4 +1,4 @@
-const CACHE='nexora-shell-v1-2-2';
+const CACHE='nexora-shell-v1-2-3';
 const PRECACHE=['/','/index.html','/manifest.webmanifest','/favicon.svg','/assets/nexora/merge-cover.svg','/assets/nexora/game-placeholder.svg','/assets/skyhop/hero.webp','/assets/skyhop/cover.webp','/assets/skyhop/thumbnail.webp','/assets/skyhop/icon.webp'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(PRECACHE)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()))});

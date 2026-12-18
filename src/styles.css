@@ -116,3 +116,5 @@ button{ -webkit-tap-highlight-color:transparent}button:active:not(:disabled){tra
 body.nexora-game-fullscreen{overflow:hidden;padding-bottom:0!important}
 body.nexora-game-fullscreen .topbar,body.nexora-game-fullscreen .mobile-nav,body.nexora-game-fullscreen footer{display:none!important}
 .game-shell.pseudo-fullscreen .game-hud{top:calc(10px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right))}
+
+.card-badges{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
