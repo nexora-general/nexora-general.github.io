@@ -1,81 +1,293 @@
-import {useEffect,useMemo,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import type {User} from '@supabase/supabase-js';
+import {Bookmark,BookmarkCheck,ChevronRight,Clock3,Compass,Flag,Gamepad2,Home,Info,LayoutGrid,LibraryBig,MonitorSmartphone,MoreHorizontal,Play,Search,ShieldCheck,ThumbsDown,ThumbsUp,UserRound,Wifi,Wrench,X,Zap} from 'lucide-react';
 import Skyhop from './Skyhop';
 import {backendConfigured,supabase,supabaseUrl} from './supabase';
 
-type Section='home'|'explore'|'quick'|'library'|'devices'|'updates'|'status'|'about'|'game'|'admin';
-type Device='PC'|'Windows'|'macOS'|'Linux'|'Android'|'iPhone'|'Tablet'|'Chromebook';
+type Section='home'|'explore'|'quick'|'library'|'devices'|'updates'|'status'|'about'|'game'|'admin'|'account';
+type Device='Windows'|'macOS'|'Linux'|'Android'|'iPhone'|'Tablet'|'Chromebook';
 type Game={id:string;slug:string;title:string;description:string;genre:string;cover_url:string|null;devices:string[];status:string;version:string;published_at:string;known_issues:string};
 type Comment={id:string;game_id:string;user_id:string;body:string;created_at:string;edited_at:string|null;hidden:boolean;profiles?:{nickname:string}|null};
 type Release={id:string;game_id:string;version:string;title:string;notes:string;fixes:string;known_issues:string;published_at:string};
 type Incident={id:string;game_id:string|null;title:string;status:string;message:string;started_at:string;updated_at:string;resolved_at:string|null};
-const devices:Device[]=['PC','Windows','macOS','Linux','Android','iPhone','Tablet','Chromebook'];
-const fallbackGame:Game={id:'skyhop',slug:'skyhop',title:'SKYHOP',description:'Un arcade rápido y original: haz ascender a tu pájaro, atraviesa los huecos entre tuberías y supera tu récord.',genre:'Arcade',cover_url:null,devices:[...devices],status:'UNKNOWN',version:'1.0.0',published_at:new Date().toISOString(),known_issues:'Backend pendiente de conexión pública si ves este aviso.'};
-const nav:[Section,string][]=[['home','HOME'],['explore','EXPLORE'],['quick','QUICK PLAY'],['library','LIBRARY'],['devices','DEVICES'],['updates','UPDATES'],['status','NEXORA STATUS'],['about','ABOUT']];
-function detect():Device{const u=navigator.userAgent;if(/iPhone/i.test(u))return'iPhone';if(/iPad|Tablet/i.test(u))return'Tablet';if(/Android/i.test(u))return'Android';if(/CrOS/i.test(u))return'Chromebook';if(/Macintosh/i.test(u))return'macOS';if(/Windows/i.test(u))return'Windows';if(/Linux/i.test(u))return'Linux';return'PC'}
+type IncidentUpdate={id:string;incident_id:string;message:string;created_at:string};
+type VoteSummary={likes:number;dislikes:number;mine:number|null};
+const devices:Device[]=['Windows','macOS','Linux','Android','iPhone','Tablet','Chromebook'];
+const statuses=['OPERATIONAL','DEGRADED','INVESTIGATING','MAINTENANCE','DEVELOPMENT','RETIRED','UNKNOWN'];
+const fallbackGame:Game={id:'skyhop-local',slug:'skyhop',title:'SKYHOP',description:'Un arcade rápido y original: haz ascender a tu pájaro, atraviesa los huecos entre tuberías y supera tu récord.',genre:'Arcade',cover_url:null,devices:[...devices],status:'UNKNOWN',version:'1.0.0',published_at:'2026-12-18T00:00:00.000Z',known_issues:''};
+const nav:{id:Section;label:string;Icon:any}[]=[
+ {id:'home',label:'HOME',Icon:Home},{id:'explore',label:'EXPLORE',Icon:Compass},{id:'quick',label:'QUICK PLAY',Icon:Zap},{id:'library',label:'LIBRARY',Icon:LibraryBig},
+ {id:'devices',label:'DEVICES',Icon:MonitorSmartphone},{id:'updates',label:'UPDATES',Icon:Wrench},{id:'status',label:'STATUS',Icon:Wifi},{id:'about',label:'ABOUT',Icon:Info}];
+const mobilePrimary:Section[]=['home','explore','quick','library'];
+function detect():Device{const u=navigator.userAgent;if(/iPhone/i.test(u))return'iPhone';if(/iPad|Tablet/i.test(u))return'Tablet';if(/Android/i.test(u))return/Android.*Mobile/i.test(u)?'Android':'Tablet';if(/CrOS/i.test(u))return'Chromebook';if(/Macintosh/i.test(u))return'macOS';if(/Windows/i.test(u))return'Windows';return'Linux'}
 const fmt=(d:string)=>new Intl.DateTimeFormat('es-ES',{dateStyle:'medium',timeStyle:'short'}).format(new Date(d));
+const asset=(g:Game,kind:'hero'|'cover'|'thumbnail'|'icon')=>g.slug==='skyhop'?`/assets/skyhop/${kind}.webp`:(g.cover_url||'/assets/skyhop/cover.webp');
+const compatible=(g:Game,d:Device)=>g.devices.includes(d);
+const emptyVotes:VoteSummary={likes:0,dislikes:0,mine:null};
 
 export default function App(){
- const [section,setSection]=useState<Section>('home');const [device,setDevice]=useState<Device>(()=>localStorage.getItem('nexora-device') as Device||detect());
- const [query,setQuery]=useState('');const [genre,setGenre]=useState('Todos');const [games,setGames]=useState<Game[]>([fallbackGame]);const [selected,setSelected]=useState<Game>(fallbackGame);
+ const [section,setSection]=useState<Section>('home');
+ const [device,setDevice]=useState<Device>(()=>{const s=localStorage.getItem('nexora-device') as Device;return devices.includes(s)?s:detect()});
+ const [query,setQuery]=useState('');const [genre,setGenre]=useState('Todos');const [sort,setSort]=useState<'popular'|'new'|'rating'>('popular');const [deviceFilter,setDeviceFilter]=useState<'mine'|'all'|Device>('mine');
+ const [games,setGames]=useState<Game[]>([fallbackGame]);const [selected,setSelected]=useState<Game>(fallbackGame);const [detailTab,setDetailTab]=useState<'overview'|'comments'|'updates'>('overview');
  const [user,setUser]=useState<User|null>(null);const [nickname,setNickname]=useState('');const [email,setEmail]=useState('');const [password,setPassword]=useState('');const [authMsg,setAuthMsg]=useState('');
- const [votes,setVotes]=useState<{likes:number;dislikes:number;mine:number|null}>({likes:0,dislikes:0,mine:null});
- const [comments,setComments]=useState<Comment[]>([]);const [comment,setComment]=useState('');const [editing,setEditing]=useState<string|null>(null);const [editBody,setEditBody]=useState('');
- const [releases,setReleases]=useState<Release[]>([]);const [incidents,setIncidents]=useState<Incident[]>([]);const [isAdmin,setIsAdmin]=useState(false);
- const [library,setLibrary]=useState<string[]>(()=>JSON.parse(localStorage.getItem('nexora-library')||'[]'));const [now,setNow]=useState(Date.now());const [health,setHealth]=useState('UNKNOWN');
- const compatible=(g:Game)=>g.devices.includes(device)||(device==='PC'&&g.devices.some(d=>['Windows','macOS','Linux'].includes(d)));
- const visible=games.filter(g=>compatible(g)&&(genre==='Todos'||g.genre===genre)&&(g.title+g.description).toLowerCase().includes(query.toLowerCase()));
- useEffect(()=>{localStorage.setItem('nexora-device',device)},[device]);useEffect(()=>{localStorage.setItem('nexora-library',JSON.stringify(library))},[library]);
+ const [voteMap,setVoteMap]=useState<Record<string,VoteSummary>>({});const [comments,setComments]=useState<Comment[]>([]);const [comment,setComment]=useState('');const [editing,setEditing]=useState<string|null>(null);const [editBody,setEditBody]=useState('');const [reportFor,setReportFor]=useState<string|null>(null);const [reportReason,setReportReason]=useState('Spam');
+ const [releases,setReleases]=useState<Release[]>([]);const [incidents,setIncidents]=useState<Incident[]>([]);const [incidentUpdates,setIncidentUpdates]=useState<IncidentUpdate[]>([]);const [isAdmin,setIsAdmin]=useState(false);
+ const [library,setLibrary]=useState<string[]>(()=>JSON.parse(localStorage.getItem('nexora-library')||'[]'));
+ const [lastAccess,setLastAccess]=useState<Record<string,string>>(()=>JSON.parse(localStorage.getItem('nexora-last-access')||'{}'));
+ const [now,setNow]=useState(Date.now());const [health,setHealth]=useState('UNKNOWN');const [healthAt,setHealthAt]=useState<string|null>(null);const [moreOpen,setMoreOpen]=useState(false);const [loading,setLoading]=useState(backendConfigured);
+ const userRef=useRef<User|null>(null);userRef.current=user;
+ const genres=useMemo(()=>['Todos',...Array.from(new Set(games.map(g=>g.genre)))],[games]);
+ const votes=voteMap[selected.id]||emptyVotes;
+ const visible=useMemo(()=>{const df=deviceFilter==='mine'?device:deviceFilter;const list=games.filter(g=>(df==='all'||compatible(g,df))&&(genre==='Todos'||g.genre===genre)&&(g.title+' '+g.description+' '+g.genre).toLowerCase().includes(query.trim().toLowerCase()));
+  return [...list].sort((a,b)=>sort==='new'?+new Date(b.published_at)-+new Date(a.published_at):sort==='rating'?(((voteMap[b.id]?.likes||0)-(voteMap[b.id]?.dislikes||0))-((voteMap[a.id]?.likes||0)-(voteMap[a.id]?.dislikes||0))):(((voteMap[b.id]?.likes||0)+(voteMap[b.id]?.dislikes||0))-((voteMap[a.id]?.likes||0)+(voteMap[a.id]?.dislikes||0))))},[games,device,deviceFilter,genre,query,sort,voteMap]);
+ const featured=games.find(g=>compatible(g,device))||games[0]||fallbackGame;
+ const go=(s:Section)=>{setSection(s);setMoreOpen(false);window.scrollTo({top:0,behavior:'smooth'})};
+ const play=(g:Game)=>{setSelected(g);setLastAccess(m=>({...m,[g.slug]:new Date().toISOString()}));go('quick')};
+ const openGame=(g:Game)=>{setSelected(g);setDetailTab('overview');go('game')};
+ useEffect(()=>{localStorage.setItem('nexora-device',device)},[device]);
+ useEffect(()=>{localStorage.setItem('nexora-library',JSON.stringify(library))},[library]);
+ useEffect(()=>{localStorage.setItem('nexora-last-access',JSON.stringify(lastAccess))},[lastAccess]);
  useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(id)},[]);
- useEffect(()=>{fetch(supabaseUrl+'/auth/v1/health').then(r=>setHealth(r.ok?'OPERATIONAL':'UNKNOWN')).catch(()=>setHealth('UNKNOWN'))},[]);
- const load=async()=>{if(!supabase)return;const [{data:gs},{data:rs},{data:is}]=await Promise.all([supabase.from('games').select('*').order('created_at'),supabase.from('game_releases').select('*').order('published_at',{ascending:false}),supabase.from('incidents').select('*').order('started_at',{ascending:false})]);
-  if(gs?.length){setGames(gs as Game[]);setSelected((gs as Game[])[0])} if(rs)setReleases(rs as Release[]);if(is)setIncidents(is as Incident[]);};
- useEffect(()=>{load();if(!supabase)return;supabase.auth.getUser().then(({data})=>setUser(data.user));const {data}=supabase.auth.onAuthStateChange((_e,s)=>setUser(s?.user||null));return()=>data.subscription.unsubscribe()},[]);
- const loadSocial=async(game=selected)=>{if(!supabase||game.id==='skyhop')return;const [{data:vs},{data:cs}]=await Promise.all([supabase.from('game_votes').select('user_id,value').eq('game_id',game.id),supabase.from('game_comments').select('*,profiles(nickname)').eq('game_id',game.id).order('created_at',{ascending:false})]);
-  if(vs)setVotes({likes:vs.filter(v=>v.value===1).length,dislikes:vs.filter(v=>v.value===-1).length,mine:vs.find(v=>v.user_id===user?.id)?.value??null});if(cs)setComments(cs as Comment[]);};
- useEffect(()=>{loadSocial();if(!supabase||selected.id==='skyhop')return;const ch=supabase.channel('nexora-'+selected.id).on('postgres_changes',{event:'*',schema:'public',table:'game_votes',filter:`game_id=eq.${selected.id}`},()=>loadSocial()).on('postgres_changes',{event:'*',schema:'public',table:'game_comments',filter:`game_id=eq.${selected.id}`},()=>loadSocial()).subscribe();return()=>{supabase?.removeChannel(ch)}},[selected.id,user?.id]);
- useEffect(()=>{if(!supabase||!user){setIsAdmin(false);return}supabase.from('admin_roles').select('user_id').eq('user_id',user.id).maybeSingle().then(({data})=>setIsAdmin(Boolean(data)));supabase.from('profiles').select('nickname').eq('id',user.id).maybeSingle().then(({data})=>data&&setNickname(data.nickname))},[user]);
- const signIn=async(signup=false)=>{if(!supabase)return;const fn=signup?supabase.auth.signUp({email,password,options:{data:{nickname:nickname||email.split('@')[0]}}}):supabase.auth.signInWithPassword({email,password});const {error}=await fn;setAuthMsg(error?error.message:signup?'Cuenta creada. Revisa tu correo si Supabase pide confirmación.':'Sesión iniciada.')};
- const vote=async(value:number)=>{if(!supabase||!user||selected.id==='skyhop')return;if(votes.mine===value)await supabase.from('game_votes').delete().eq('game_id',selected.id).eq('user_id',user.id);else await supabase.from('game_votes').upsert({game_id:selected.id,user_id:user.id,value});loadSocial()};
- const publish=async()=>{if(!supabase||!user||!comment.trim())return;const {error}=await supabase.from('game_comments').insert({game_id:selected.id,user_id:user.id,body:comment.trim()});if(!error){setComment('');loadSocial()}else setAuthMsg(error.message)};
- const saveEdit=async(id:string)=>{if(!supabase)return;const {error}=await supabase.from('game_comments').update({body:editBody}).eq('id',id);if(error)setAuthMsg(error.message);setEditing(null);loadSocial()};
- const report=async(id:string)=>{if(!supabase||!user)return;const reason=prompt('Motivo: Spam, Insultos, Acoso, Contenido inapropiado o Publicidad');if(reason)await supabase.from('comment_reports').insert({comment_id:id,reporter_id:user.id,reason})};
- const openGame=(g:Game)=>{setSelected(g);setSection('game')};
- const card=(g:Game)=><article className="card" key={g.id}><div className="cover"><span>SKY</span><i>●</i><b>HOP</b></div><div className="card-body"><div className="row"><h3>{g.title}</h3><span className="badge">{g.status}</span></div><p>{g.description}</p><small>{g.genre} · {g.devices.join(', ')}</small><div className="row actions"><button className="primary" onClick={()=>{setSelected(g);setSection('quick')}}>Jugar</button><button onClick={()=>openGame(g)}>Ficha</button><button onClick={()=>setLibrary(l=>l.includes(g.slug)?l.filter(x=>x!==g.slug):[...l,g.slug])}>{library.includes(g.slug)?'En Library':'Añadir'}</button></div><small>♥ {g.id===selected.id?votes.likes:'—'} · 👎 {g.id===selected.id?votes.dislikes:'—'}{!backendConfigured?' · votación pendiente de backend':''}</small></div></article>;
- const backendNotice=!backendConfigured&&<div className="notice"><b>Backend pendiente de conexión pública.</b> La plataforma y SKYHOP funcionan como invitado. Votos, comentarios, cuentas y admin quedan preparados en Supabase, pero no se activan hasta publicar la clave pública y ejecutar la migración. No mostramos contadores falsos.</div>;
- return <div className="app"><aside><div className="logo">NEX<span>ORA</span></div><nav>{nav.map(([id,label])=><button key={id} className={section===id?'active':''} onClick={()=>setSection(id)}>{label}</button>)}{isAdmin&&<button className={section==='admin'?'active':''} onClick={()=>setSection('admin')}>NEXORA ADMIN</button>}</nav><div className="side-status"><span className={health==='OPERATIONAL'?'dot ok':'dot'}></span>{health}</div></aside>
- <main><header><div><strong>{section.toUpperCase()}</strong><small>Plataforma independiente de videojuegos</small></div><label>Dispositivo <select value={device} onChange={e=>setDevice(e.target.value as Device)}>{devices.map(d=><option key={d}>{d}</option>)}</select></label></header>
- {backendNotice}
- {section==='home'&&<><section className="hero"><div><p className="eyebrow">QUICK PLAY · ARCADE</p><h1>SKYHOP</h1><p>El primer juego de NEXORA. Rápido, directo y jugable en tu dispositivo.</p><button className="primary big" onClick={()=>setSection('quick')}>Jugar ahora</button></div><div className="hero-art">●<span>SKYHOP</span></div></section>
- <div className="toolbar"><input placeholder="Buscar juegos…" value={query} onChange={e=>setQuery(e.target.value)}/><select value={genre} onChange={e=>setGenre(e.target.value)}><option>Todos</option><option>Arcade</option></select></div>
- <h2>Destacado y nuevo</h2><div className="grid">{visible.map(card)}</div>{!visible.length&&<p className="empty">No hay juegos compatibles con {device} y esos filtros.</p>}
- <h2>Actualizaciones recientes</h2>{releases.length?releases.slice(0,3).map(r=><article className="panel" key={r.id}><b>v{r.version} · {r.title}</b><p>{r.notes}</p><small>{fmt(r.published_at)}</small></article>):<article className="panel"><b>SKYHOP v1.0.0</b><p>Lanzamiento inicial de NEXORA y SKYHOP.</p></article>}
- <h2>Estado general</h2><article className="panel"><span className="badge">{health}</span><p>Comprobación de alojamiento Supabase separada del funcionamiento del juego.</p></article></>}
- {section==='explore'&&<><h1>Explore</h1><div className="toolbar"><input placeholder="Buscar…" value={query} onChange={e=>setQuery(e.target.value)}/><select value={genre} onChange={e=>setGenre(e.target.value)}><option>Todos</option><option>Arcade</option></select></div><div className="grid">{visible.map(card)}</div></>}
- {section==='quick'&&<><h1>Quick Play</h1><Skyhop/></>}
- {section==='library'&&<><h1>Library</h1><div className="grid">{games.filter(g=>library.includes(g.slug)).map(card)}</div>{!library.length&&<p className="empty">Tu biblioteca está vacía. Añade SKYHOP desde Home.</p>}</>}
- {section==='devices'&&<><h1>Devices</h1><p>Detectado/preferido: <b>{device}</b>. La preferencia se guarda en este navegador y filtra el catálogo.</p><div className="device-grid">{devices.map(d=><button key={d} className={device===d?'device active':'device'} onClick={()=>setDevice(d)}>{d}<small>{games.filter(g=>g.devices.includes(d)).length} juego(s)</small></button>)}</div></>}
- {section==='updates'&&<><h1>Updates</h1>{releases.length?releases.map(r=><article className="panel" key={r.id}><h3>v{r.version} · {r.title}</h3><p>{r.notes}</p><p><b>Correcciones:</b> {r.fixes||'—'}</p><p><b>Problemas conocidos:</b> {r.known_issues||'Ninguno'}</p><small>{fmt(r.published_at)}</small></article>):<article className="panel"><h3>SKYHOP v1.0.0</h3><p>Lanzamiento inicial.</p><p><b>Problemas conocidos:</b> backend social pendiente hasta conectar la clave pública.</p></article>}</>}
- {section==='status'&&<><h1>Nexora Status</h1><article className="panel"><h3>Plataforma</h3><span className="badge">{health}</span><p>Estado del alojamiento/backend. Si no se puede comprobar, UNKNOWN.</p></article>{games.map(g=><article className="panel" key={g.id}><h3>{g.title}</h3><span className="badge">{backendConfigured?g.status:'UNKNOWN'}</span><p>{g.known_issues||'Sin problemas conocidos.'}</p></article>)}{incidents.map(i=><article className="panel" key={i.id}><h3>{i.title}</h3><span className="badge">{i.status}</span><p>{i.message}</p><small>Inicio {fmt(i.started_at)} · Actualizado {fmt(i.updated_at)}{i.resolved_at?' · Resuelto '+fmt(i.resolved_at):''}</small></article>)}</>}
- {section==='about'&&<><h1>About NEXORA</h1><article className="panel"><p>NEXORA es una plataforma independiente para descubrir y jugar videojuegos web originales. Explora y juega como invitado; una cuenta solo hace falta para votar y comentar. Usamos apodos públicos y nunca mostramos correos.</p></article><Auth user={user} email={email} setEmail={setEmail} password={password} setPassword={setPassword} nickname={nickname} setNickname={setNickname} signIn={signIn} msg={authMsg}/></>}
- {section==='game'&&<><button onClick={()=>setSection('explore')}>← Explore</button><section className="hero small"><div><p className="eyebrow">{selected.genre} · v{selected.version}</p><h1>{selected.title}</h1><p>{selected.description}</p><p><b>Dispositivos:</b> {selected.devices.join(', ')}</p><p><b>Estado:</b> {backendConfigured?selected.status:'UNKNOWN'} · <b>Publicado:</b> {fmt(selected.published_at)}</p><button className="primary big" onClick={()=>setSection('quick')}>Jugar</button></div><div className="hero-art">●<span>{selected.title}</span></div></section>
- <section className="panel"><h2>Valoración</h2><div className="row"><button disabled={!backendConfigured||!user} className={votes.mine===1?'primary':''} onClick={()=>vote(1)}>♥ Like {votes.likes}</button><button disabled={!backendConfigured||!user} className={votes.mine===-1?'primary':''} onClick={()=>vote(-1)}>👎 Dislike {votes.dislikes}</button></div>{!user&&<p>Inicia sesión en About para votar. Un voto activo por cuenta; puedes cambiarlo o retirarlo.</p>}</section>
- <section className="panel"><h2>Comentarios y reseñas</h2>{user?<><textarea value={comment} onChange={e=>setComment(e.target.value)} maxLength={1000} placeholder="Escribe con tu apodo público…"/><button className="primary" disabled={!backendConfigured} onClick={publish}>Publicar</button></>:<p>Inicia sesión en About para comentar.</p>}
- {comments.map(c=>{const left=Math.max(0,300-Math.floor((now-new Date(c.created_at).getTime())/1000));return <article className="comment" key={c.id}><b>{c.profiles?.nickname||'Jugador'}</b> <small>{fmt(c.created_at)}{c.edited_at?' · editado':''}</small>{editing===c.id?<><textarea value={editBody} onChange={e=>setEditBody(e.target.value)}/><button className="primary" onClick={()=>saveEdit(c.id)}>Guardar</button></>:<p>{c.hidden?'Comentario ocultado por moderación.':c.body}</p>}<div className="row">{user?.id===c.user_id&&left>0&&<button onClick={()=>{setEditing(c.id);setEditBody(c.body)}}>Editar ({Math.floor(left/60)}:{String(left%60).padStart(2,'0')})</button>}{user?.id===c.user_id&&<button onClick={async()=>{await supabase?.from('game_comments').delete().eq('id',c.id);loadSocial()}}>Eliminar</button>}{user&&user.id!==c.user_id&&<button onClick={()=>report(c.id)}>Denunciar</button>}</div></article>})}{backendConfigured&&!comments.length&&<p>Aún no hay comentarios.</p>}</section>
- <section className="panel"><h2>Actualizaciones</h2>{releases.filter(r=>r.game_id===selected.id).map(r=><p key={r.id}><b>v{r.version}</b> {r.notes}</p>)||null}<p><b>Problemas conocidos:</b> {selected.known_issues||'Ninguno'}</p></section></>}
- {section==='admin'&&isAdmin&&<Admin games={games} reload={load}/>}
- <footer>NEXORA V1.0 · Solo SKYHOP en el catálogo · Sin contadores falsos</footer></main></div>
+ const checkHealth=useCallback(async()=>{if(!backendConfigured){setHealth('UNKNOWN');return}try{const r=await fetch(supabaseUrl+'/auth/v1/health');setHealth(r.ok?'OPERATIONAL':'UNKNOWN')}catch{setHealth('UNKNOWN')}setHealthAt(new Date().toISOString())},[]);
+ useEffect(()=>{checkHealth()},[checkHealth]);
+ const load=useCallback(async()=>{if(!supabase){setLoading(false);return}
+  const [gs,rs,is,ius,vs]=await Promise.all([
+   supabase.from('games').select('*').order('published_at',{ascending:false}),
+   supabase.from('game_releases').select('*').order('published_at',{ascending:false}),
+   supabase.from('incidents').select('*').order('started_at',{ascending:false}),
+   supabase.from('incident_updates').select('*').order('created_at',{ascending:false}),
+   supabase.from('game_votes').select('game_id,user_id,value')]);
+  if(gs.data?.length){const list=gs.data as Game[];setGames(list);setSelected(prev=>list.find(g=>g.id===prev.id)||list.find(g=>g.slug===prev.slug)||list[0])}
+  if(rs.data)setReleases(rs.data as Release[]);if(is.data)setIncidents(is.data as Incident[]);if(ius.data)setIncidentUpdates(ius.data as IncidentUpdate[]);
+  if(vs.data){const map:Record<string,VoteSummary>={};for(const v of vs.data){map[v.game_id]??={...emptyVotes};if(v.value===1)map[v.game_id].likes++;else map[v.game_id].dislikes++;if(v.user_id===userRef.current?.id)map[v.game_id].mine=v.value}setVoteMap(map)}
+  setLoading(false)},[]);
+ const loadComments=useCallback(async(gameId:string)=>{if(!supabase||gameId==='skyhop-local'){setComments([]);return}
+  const {data}=await supabase.from('game_comments').select('*,profiles(nickname)').eq('game_id',gameId).order('created_at',{ascending:false});if(data)setComments(data as Comment[])},[]);
+ useEffect(()=>{load();if(!supabase)return;supabase.auth.getUser().then(({data})=>setUser(data.user));
+  const {data}=supabase.auth.onAuthStateChange((_e,s)=>setUser(s?.user||null));return()=>data.subscription.unsubscribe()},[load]);
+ useEffect(()=>{load()},[user?.id,load]);
+ useEffect(()=>{loadComments(selected.id)},[selected.id,loadComments]);
+ useEffect(()=>{if(!supabase)return;const ch=supabase.channel('nexora-live')
+  .on('postgres_changes',{event:'*',schema:'public',table:'game_votes'},()=>load())
+  .on('postgres_changes',{event:'*',schema:'public',table:'game_comments'},()=>loadComments(selected.id))
+  .on('postgres_changes',{event:'*',schema:'public',table:'games'},()=>load())
+  .on('postgres_changes',{event:'*',schema:'public',table:'game_releases'},()=>load())
+  .on('postgres_changes',{event:'*',schema:'public',table:'incidents'},()=>load())
+  .on('postgres_changes',{event:'*',schema:'public',table:'incident_updates'},()=>load()).subscribe();
+  return()=>{supabase?.removeChannel(ch)}},[selected.id,load,loadComments]);
+ useEffect(()=>{if(!supabase||!user){setIsAdmin(false);return}
+  supabase.from('admin_roles').select('user_id').eq('user_id',user.id).maybeSingle().then(({data})=>setIsAdmin(Boolean(data)));
+  supabase.from('profiles').select('nickname').eq('id',user.id).maybeSingle().then(({data})=>data&&setNickname(data.nickname))},[user]);
+ const signIn=async(signup=false)=>{if(!supabase)return;setAuthMsg('');
+  const result=signup?await supabase.auth.signUp({email,password,options:{data:{nickname:(nickname||email.split('@')[0]).slice(0,30)}}}):await supabase.auth.signInWithPassword({email,password});
+  setAuthMsg(result.error?result.error.message:signup?'Cuenta creada. Revisa tu correo si se pide confirmación.':'Sesión iniciada.');if(!result.error&&!signup)go('home')};
+ const vote=async(g:Game,value:number)=>{if(!supabase||!user||g.id==='skyhop-local'){if(!user)go('account');return}
+  const mine=voteMap[g.id]?.mine;const result=mine===value?await supabase.from('game_votes').delete().eq('game_id',g.id).eq('user_id',user.id):await supabase.from('game_votes').upsert({game_id:g.id,user_id:user.id,value});
+  if(result.error)setAuthMsg(result.error.message);load()};
+ const publish=async()=>{if(!supabase||!user||!comment.trim())return;const {error}=await supabase.from('game_comments').insert({game_id:selected.id,user_id:user.id,body:comment.trim()});
+  if(error)setAuthMsg(error.message);else{setComment('');loadComments(selected.id)}};
+ const saveEdit=async(id:string)=>{if(!supabase)return;const {error}=await supabase.from('game_comments').update({body:editBody.trim()}).eq('id',id);
+  if(error)setAuthMsg(error.message);else setEditing(null);loadComments(selected.id)};
+ const removeComment=async(id:string)=>{if(!supabase||!confirm('¿Eliminar este comentario?'))return;await supabase.from('game_comments').delete().eq('id',id);loadComments(selected.id)};
+ const report=async(id:string)=>{if(!supabase||!user)return;const {error}=await supabase.from('comment_reports').insert({comment_id:id,reporter_id:user.id,reason:reportReason});
+  setAuthMsg(error?error.message:'Denuncia enviada. Gracias.');setReportFor(null)};
+ const toggleLibrary=(g:Game)=>setLibrary(l=>l.includes(g.slug)?l.filter(x=>x!==g.slug):[...l,g.slug]);
+ const voteButtons=(g:Game,large=false)=>{const v=voteMap[g.id]||emptyVotes;return <div className={large?'vote-row large':'vote-row'} aria-label={`Valoración de ${g.title}`}>
+  <button className={v.mine===1?'vote active-like':'vote'} disabled={!backendConfigured} onClick={()=>vote(g,1)} aria-pressed={v.mine===1} aria-label="Me gusta"><ThumbsUp size={large?22:18}/><span>{backendConfigured?v.likes:'—'}</span></button>
+  <button className={v.mine===-1?'vote active-dislike':'vote'} disabled={!backendConfigured} onClick={()=>vote(g,-1)} aria-pressed={v.mine===-1} aria-label="No me gusta"><ThumbsDown size={large?22:18}/><span>{backendConfigured?v.dislikes:'—'}</span></button></div>};
+ const statusBadge=(s:string)=><span className={`status status-${s.toLowerCase()}`}><span className="status-dot"/>{s}</span>;
+ const gameCard=(g:Game)=><article className="game-card" key={g.id}>
+  <button className="card-cover" onClick={()=>openGame(g)} aria-label={`Abrir ficha de ${g.title}`}><img src={asset(g,'thumbnail')} alt={`Portada de ${g.title}`} loading="lazy" width="800" height="450"/><span className="cover-shade"/><span className="cover-status">{statusBadge(backendConfigured?g.status:'UNKNOWN')}</span></button>
+  <div className="card-body"><div className="card-title"><div><h3>{g.title}</h3><p className="meta">{g.genre} · v{g.version}</p></div>{voteButtons(g)}</div>
+  <p className="description">{g.description}</p><p className="compat">{compatible(g,device)?`Compatible con ${device}`:`No declarado para ${device}`} · {g.devices.join(', ')}</p>
+  <div className="card-actions"><button className="primary" onClick={()=>play(g)}><Play size={18}/> Jugar</button><button onClick={()=>openGame(g)}>Ficha</button>
+  <button className="icon-button" onClick={()=>toggleLibrary(g)} aria-label={library.includes(g.slug)?'Quitar de Library':'Guardar en Library'}>{library.includes(g.slug)?<BookmarkCheck size={20}/>:<Bookmark size={20}/>}</button></div></div></article>;
+ const authPanel=<section className="panel auth-panel"><h2>{user?'Tu cuenta':'Cuenta NEXORA'}</h2>
+  {!backendConfigured?<p>Autenticación preparada, pendiente de conectar la clave pública de Supabase.</p>:user?<><p>Sesión iniciada como <b>{nickname||'jugador'}</b>{isAdmin?' · Administrador':''}.</p><button onClick={()=>supabase?.auth.signOut()}>Cerrar sesión</button></>:
+  <><label>Apodo público<input autoComplete="nickname" placeholder="Tu apodo" value={nickname} onChange={e=>setNickname(e.target.value)} maxLength={30}/></label>
+  <label>Correo<input autoComplete="email" placeholder="tu@correo.com" type="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
+  <label>Contraseña<input autoComplete="current-password" placeholder="Contraseña" type="password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
+  <div className="row"><button className="primary" onClick={()=>signIn(false)}>Iniciar sesión</button><button onClick={()=>signIn(true)}>Crear cuenta</button></div></>}
+  {authMsg&&<p className="form-msg" role="status">{authMsg}</p>}</section>;
+ const commentsBlock=<section className="panel comments-panel"><div className="section-head"><h2>Comentarios y reseñas</h2><span>{comments.length}</span></div>
+  {user?<div className="comment-form"><div className="avatar">{(nickname||'J').slice(0,1).toUpperCase()}</div><div><textarea value={comment} onChange={e=>setComment(e.target.value)} maxLength={1000} placeholder="Escribe tu reseña con tu apodo público…" aria-label="Nuevo comentario"/><div className="row between"><small>{comment.length}/1000 · Edición disponible 5 minutos</small><button className="primary" disabled={!backendConfigured||!comment.trim()} onClick={publish}>Publicar</button></div></div></div>
+  :<div className="login-callout"><p>Inicia sesión para comentar y votar. Jugar no requiere cuenta.</p><button className="primary" onClick={()=>go('account')}>Acceder</button></div>}
+  {authMsg&&<p className="form-msg">{authMsg}</p>}
+  <div className="comment-list">{comments.map(c=>{const nick=c.profiles?.nickname||'Jugador';const left=Math.max(0,300-Math.floor((now-new Date(c.created_at).getTime())/1000));const mine=user?.id===c.user_id;
+   return <article className="comment" key={c.id}><div className="avatar">{nick.slice(0,1).toUpperCase()}</div><div className="comment-main">
+   <div className="comment-head"><b>{nick}</b><time>{fmt(c.created_at)}</time>{c.edited_at&&<span className="edited">editado</span>}{c.hidden&&<span className="edited">oculto por moderación</span>}</div>
+   {editing===c.id?<><textarea value={editBody} onChange={e=>setEditBody(e.target.value)} maxLength={1000}/><div className="row"><button className="primary" onClick={()=>saveEdit(c.id)}>Guardar</button><button onClick={()=>setEditing(null)}>Cancelar</button></div></>
+   :<p>{c.hidden&&!mine&&!isAdmin?'Comentario ocultado por moderación.':c.body}</p>}
+   <div className="comment-actions">{mine&&left>0&&<button onClick={()=>{setEditing(c.id);setEditBody(c.body)}}>Editar · {Math.floor(left/60)}:{String(left%60).padStart(2,'0')}</button>}
+   {mine&&<button onClick={()=>removeComment(c.id)}>Eliminar</button>}
+   {user&&!mine&&<button onClick={()=>setReportFor(reportFor===c.id?null:c.id)}><Flag size={15}/> Denunciar</button>}</div>
+   {reportFor===c.id&&<div className="report-box"><label>Motivo<select value={reportReason} onChange={e=>setReportReason(e.target.value)}>{['Spam','Insultos','Acoso','Contenido inapropiado','Publicidad'].map(r=><option key={r}>{r}</option>)}</select></label><button className="primary" onClick={()=>report(c.id)}>Enviar denuncia</button></div>}
+   </div></article>})}</div>
+  {backendConfigured&&!comments.length&&<p className="empty">Aún no hay comentarios. Sé la primera persona en reseñar {selected.title}.</p>}</section>;
+ const releasesFor=(g:Game)=>releases.filter(r=>r.game_id===g.id);
+ const releaseCard=(r:Release)=>{const g=games.find(x=>x.id===r.game_id);return <article className="release" key={r.id}><div className="release-mark">v{r.version}</div><div><p className="meta">{g?.title||'NEXORA'} · {fmt(r.published_at)}</p><h3>{r.title}</h3>
+  {r.notes&&<p><b>Novedades.</b> {r.notes}</p>}{r.fixes&&<p><b>Correcciones.</b> {r.fixes}</p>}<p><b>Problemas conocidos.</b> {r.known_issues||'Ninguno'}</p></div></article>};
+
+ return <div className="app">
+  <header className="topbar"><button className="logo" onClick={()=>go('home')} aria-label="NEXORA Home"><span className="logo-mark">N</span><span>NEX<b>ORA</b></span></button>
+   <nav className="desktop-nav" aria-label="Navegación principal">{nav.map(({id,label})=><button key={id} className={section===id||(id==='explore'&&section==='game')?'active':''} onClick={()=>go(id)}>{label}</button>)}
+   {isAdmin&&<button className={section==='admin'?'active admin-link':''} onClick={()=>go('admin')}>ADMIN</button>}</nav>
+   <div className="top-actions"><label className="search-box"><Search size={18}/><input placeholder="Buscar juegos" value={query} onChange={e=>{setQuery(e.target.value);if(section!=='explore')setSection('explore')}} aria-label="Buscar juegos"/></label>
+   <label className="device-select"><MonitorSmartphone size={18}/><select value={device} onChange={e=>setDevice(e.target.value as Device)} aria-label="Dispositivo">{devices.map(d=><option key={d}>{d}</option>)}</select></label>
+   <button className="status-mini" onClick={()=>go('status')} aria-label={`Estado ${health}`}>{statusBadge(health)}</button>
+   <button className="account-button" onClick={()=>go('account')}><UserRound size={19}/><span>{user?(nickname||'Cuenta'):'Acceder'}</span></button></div></header>
+
+  <main>
+   {!backendConfigured&&<div className="notice"><ShieldCheck size={20}/><p><b>Backend pendiente de conexión pública.</b> SKYHOP funciona como invitado; votos y comentarios no muestran cifras inventadas.</p></div>}
+   {loading&&<p className="loading">Cargando catálogo…</p>}
+
+   {section==='home'&&<>
+    <section className="welcome"><div><p className="eyebrow">PLATAFORMA INDEPENDIENTE</p><h1>Tu próximo juego empieza aquí.</h1><p>Descubre títulos originales, juega al instante y guarda tus favoritos. Sin instalar nada.</p></div>
+    <div className="welcome-stats"><span><b>{games.length}</b> juego{games.length===1?'':'s'}</span><span><b>{device}</b> detectado</span><span>{statusBadge(health)}</span></div></section>
+    <section className="hero"><img src={asset(featured,'hero')} alt={`Arte destacado de ${featured.title}`} width="1600" height="900"/><div className="hero-overlay">
+     <div className="hero-copy"><p className="eyebrow">JUEGO DESTACADO · {featured.genre.toUpperCase()}</p><h2>{featured.title}</h2><p>{featured.description}</p>
+     <div className="hero-meta">{statusBadge(backendConfigured?featured.status:'UNKNOWN')}<span>v{featured.version}</span><span>{compatible(featured,device)?`Compatible con ${device}`:`Revisa compatibilidad para ${device}`}</span>{voteButtons(featured)}</div>
+     <div className="row"><button className="primary play-now" onClick={()=>play(featured)}><Play size={22} fill="currentColor"/> PLAY NOW</button><button className="ghost-light" onClick={()=>openGame(featured)}>Ver ficha <ChevronRight size={18}/></button></div></div></div></section>
+
+    <section className="content-section"><div className="section-head"><div><p className="eyebrow">CATÁLOGO</p><h2>Popular Games</h2></div><button className="text-button" onClick={()=>go('explore')}>Explorar todo <ChevronRight size={17}/></button></div>
+     <div className="games-grid">{visible.slice(0,6).map(gameCard)}</div>{!visible.length&&<p className="empty">No hay juegos compatibles con {device} y la búsqueda actual.</p>}</section>
+
+    <section className="quick-strip"><img src={asset(featured,'cover')} alt="" loading="lazy"/><div><p className="eyebrow">QUICK PLAY</p><h2>Entra y juega en segundos</h2><p>SKYHOP funciona como invitado en ordenador y móvil, con teclado o pantalla táctil.</p></div>
+     <button className="primary" onClick={()=>play(featured)}><Zap size={19}/> Jugar ahora</button></section>
+
+    <section className="content-section"><div className="section-head"><div><p className="eyebrow">NOVEDADES</p><h2>Actualizaciones recientes</h2></div><button className="text-button" onClick={()=>go('updates')}>Ver updates <ChevronRight size={17}/></button></div>
+     {releases.length?releases.slice(0,3).map(releaseCard):<p className="empty">Las publicaciones aparecerán aquí cuando el backend devuelva actualizaciones.</p>}</section>
+
+    <section className="status-strip"><div><p className="eyebrow">NEXORA STATUS</p><h2>Estado de la plataforma</h2><p>Backend y juego se comprueban por separado. Sin comprobación válida: UNKNOWN.</p></div>
+     <div className="status-items"><span>Backend {statusBadge(health)}</span><span>{featured.title} {statusBadge(backendConfigured?featured.status:'UNKNOWN')}</span><button onClick={()=>go('status')}>Centro de estado</button></div></section>
+   </>}
+
+   {section==='explore'&&<><div className="page-head"><p className="eyebrow">EXPLORE</p><h1>Descubre juegos</h1><p>Busca y filtra por dispositivo, género y valoración real de la comunidad.</p></div>
+    <div className="filters"><label className="search-box wide"><Search size={18}/><input placeholder="Buscar por nombre o descripción" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+    <label>Género<select value={genre} onChange={e=>setGenre(e.target.value)}>{genres.map(g=><option key={g}>{g}</option>)}</select></label>
+    <label>Dispositivo<select value={deviceFilter} onChange={e=>setDeviceFilter(e.target.value as any)}><option value="mine">Mi dispositivo ({device})</option><option value="all">Todos</option>{devices.map(d=><option key={d} value={d}>{d}</option>)}</select></label>
+    <label>Ordenar<select value={sort} onChange={e=>setSort(e.target.value as any)}><option value="popular">Popularidad</option><option value="new">Novedades</option><option value="rating">Valoraciones</option></select></label></div>
+    <div className="games-grid">{visible.map(gameCard)}</div>{!visible.length&&<div className="empty-panel"><LayoutGrid size={28}/><p>No hay juegos con esos filtros. Prueba otro dispositivo o limpia la búsqueda.</p><button onClick={()=>{setQuery('');setGenre('Todos');setDeviceFilter('all')}}>Limpiar filtros</button></div>}</>}
+
+   {section==='quick'&&<><div className="page-head compact"><p className="eyebrow">QUICK PLAY</p><h1>{selected.title}</h1><p>Espacio o clic en ordenador. Toca la pantalla en móvil. Pulsa P o el botón para pausar.</p></div>
+    <div className="quick-layout"><Skyhop/><aside className="panel quick-info"><img src={asset(selected,'icon')} alt={`Icono de ${selected.title}`} width="512" height="512"/><h2>{selected.title}</h2><p>{selected.description}</p>
+    <dl><div><dt>Género</dt><dd>{selected.genre}</dd></div><div><dt>Versión</dt><dd>v{selected.version}</dd></div><div><dt>Estado</dt><dd>{backendConfigured?selected.status:'UNKNOWN'}</dd></div><div><dt>Dispositivos</dt><dd>{selected.devices.join(', ')}</dd></div></dl>
+    {voteButtons(selected,true)}<div className="row"><button onClick={()=>openGame(selected)}>Ficha completa</button><button onClick={()=>toggleLibrary(selected)}>{library.includes(selected.slug)?'Quitar de Library':'Guardar'}</button></div></aside></div></>}
+
+   {section==='library'&&<><div className="page-head"><p className="eyebrow">LIBRARY</p><h1>Tu biblioteca</h1><p>Juegos guardados en este navegador, con acceso rápido y último acceso.</p></div>
+    <div className="games-grid">{games.filter(g=>library.includes(g.slug)).map(g=><div key={g.id}>{gameCard(g)}<p className="last-access"><Clock3 size={15}/> {lastAccess[g.slug]?`Último acceso: ${fmt(lastAccess[g.slug])}`:'Aún no jugado desde Library'}</p></div>)}</div>
+    {!library.length&&<div className="empty-panel"><LibraryBig size={30}/><p>Tu biblioteca está vacía.</p><button className="primary" onClick={()=>go('explore')}>Explorar juegos</button></div>}</>}
+
+   {section==='devices'&&<><div className="page-head"><p className="eyebrow">DEVICES</p><h1>Juega en tu dispositivo</h1><p>Detectamos <b>{detect()}</b>. Tu preferencia actual es <b>{device}</b> y se guarda en este navegador. La compatibilidad usa los metadatos de cada juego.</p></div>
+    <div className="device-grid">{devices.map(d=>{const count=games.filter(g=>compatible(g,d)).length;return <button key={d} className={device===d?'device-card active':'device-card'} onClick={()=>setDevice(d)} aria-pressed={device===d}>
+     <MonitorSmartphone size={28}/><b>{d}</b><span>{count} juego{count===1?'':'s'} compatible{count===1?'':'s'}</span>{device===d&&<em>Seleccionado</em>}</button>})}</div>
+    <section className="content-section"><h2>Compatibles con {device}</h2><div className="games-grid">{games.filter(g=>compatible(g,device)).map(gameCard)}</div></section></>}
+
+   {section==='updates'&&<><div className="page-head"><p className="eyebrow">UPDATES</p><h1>Actualizaciones</h1><p>Historial cronológico publicado desde Supabase.</p></div>
+    {releases.length?releases.map(releaseCard):<p className="empty">Todavía no hay publicaciones devueltas por el backend.</p>}</>}
+
+   {section==='status'&&<><div className="page-head"><p className="eyebrow">NEXORA STATUS</p><h1>Centro de estado</h1><p>Última comprobación del backend: {healthAt?fmt(healthAt):'sin comprobación válida'}.</p></div>
+    <div className="status-grid"><article className="panel"><Wifi/><h2>Backend Supabase</h2>{statusBadge(health)}<p>Comprobación de salud de Auth. No equivale al estado interno de un juego.</p><button onClick={checkHealth}>Comprobar ahora</button></article>
+    <article className="panel"><Gamepad2/><h2>Alojamiento web</h2>{statusBadge('OPERATIONAL')}<p>Esta página ha cargado desde GitHub Pages en tu navegador.</p></article>
+    {games.map(g=><article className="panel" key={g.id}><img className="status-icon" src={asset(g,'icon')} alt=""/><h2>{g.title}</h2>{statusBadge(backendConfigured?g.status:'UNKNOWN')}<p>{g.known_issues||'Sin problemas conocidos publicados.'}</p><small>Versión v{g.version} · Publicado {fmt(g.published_at)}</small></article>)}</div>
+    <section className="content-section"><h2>Incidencias e historial</h2>{incidents.length?incidents.map(i=>{const g=games.find(x=>x.id===i.game_id);return <article className="release" key={i.id}><div className="release-mark">{i.status}</div><div>
+     <p className="meta">{g?.title||'Plataforma'} · Inicio {fmt(i.started_at)} · Actualizado {fmt(i.updated_at)}{i.resolved_at?` · Resuelto ${fmt(i.resolved_at)}`:''}</p><h3>{i.title}</h3><p>{i.message}</p>
+     {incidentUpdates.filter(u=>u.incident_id===i.id).map(u=><p className="incident-update" key={u.id}><time>{fmt(u.created_at)}</time> {u.message}</p>)}</div></article>}):<p className="empty">No hay incidencias publicadas.</p>}</section></>}
+
+   {section==='about'&&<><div className="page-head"><p className="eyebrow">ABOUT</p><h1>Sobre NEXORA</h1></div>
+    <div className="about-grid"><article className="panel"><h2>Una plataforma independiente</h2><p>NEXORA reúne videojuegos web originales en un launcher rápido y multiplataforma. Explora y juega como invitado; la cuenta solo hace falta para votar, comentar y moderar.</p>
+    <p>Usamos apodos públicos, nunca mostramos correos y no hay mensajes privados en esta versión.</p></article>{authPanel}</div></>}
+
+   {section==='account'&&<><div className="page-head"><p className="eyebrow">CUENTA</p><h1>Tu cuenta</h1><p>Una cuenta permite votar y comentar con tu apodo público.</p></div>{authPanel}</>}
+
+   {section==='game'&&<><button className="text-button back" onClick={()=>go('explore')}>← Volver a Explore</button>
+    <section className="detail-hero"><img src={asset(selected,'cover')} alt={`Portada de ${selected.title}`} width="1280" height="720"/><div className="hero-overlay"><div className="hero-copy">
+     <div className="detail-title"><img src={asset(selected,'icon')} alt=""/><div><p className="eyebrow">{selected.genre.toUpperCase()} · v{selected.version}</p><h1>{selected.title}</h1></div></div>
+     <p>{selected.description}</p><div className="hero-meta">{statusBadge(backendConfigured?selected.status:'UNKNOWN')}<span>{selected.devices.join(' · ')}</span><span>Publicado {fmt(selected.published_at)}</span></div>
+     <div className="row"><button className="primary play-now" onClick={()=>play(selected)}><Play size={21} fill="currentColor"/> Jugar</button>
+     <button className="ghost-light" onClick={()=>toggleLibrary(selected)}>{library.includes(selected.slug)?<BookmarkCheck size={19}/>:<Bookmark size={19}/>} {library.includes(selected.slug)?'En Library':'Guardar'}</button>{voteButtons(selected,true)}</div>
+    </div></div></section>
+    <div className="tabs" role="tablist"><button className={detailTab==='overview'?'active':''} onClick={()=>setDetailTab('overview')}>Resumen</button>
+    <button className={detailTab==='comments'?'active':''} onClick={()=>setDetailTab('comments')}>Comentarios ({comments.length})</button>
+    <button className={detailTab==='updates'?'active':''} onClick={()=>setDetailTab('updates')}>Actualizaciones</button></div>
+    {detailTab==='overview'&&<div className="detail-grid"><article className="panel"><h2>Información</h2><dl><div><dt>Género</dt><dd>{selected.genre}</dd></div><div><dt>Estado</dt><dd>{backendConfigured?selected.status:'UNKNOWN'}</dd></div>
+     <div><dt>Versión</dt><dd>v{selected.version}</dd></div><div><dt>Compatibilidad</dt><dd>{selected.devices.join(', ')}</dd></div><div><dt>Problemas conocidos</dt><dd>{selected.known_issues||'Ninguno'}</dd></div></dl></article>
+     <article className="panel"><h2>Valoración de la comunidad</h2>{voteButtons(selected,true)}<p>{user?'Puedes cambiar tu voto o retirarlo pulsando de nuevo.':'Inicia sesión para votar. Los contadores son reales.'}</p></article></div>}
+    {detailTab==='comments'&&commentsBlock}
+    {detailTab==='updates'&&<section>{releasesFor(selected).length?releasesFor(selected).map(releaseCard):<p className="empty">No hay actualizaciones publicadas para este juego.</p>}</section>}
+   </>}
+
+   {section==='admin'&&isAdmin&&<Admin games={games} reload={load} statusBadge={statusBadge}/>}
+   {section==='admin'&&!isAdmin&&<div className="empty-panel"><ShieldCheck size={30}/><p>Panel reservado a administradores autorizados.</p></div>}
+   <footer><span className="logo-mark small">N</span><p><b>NEXORA V1.1</b> · Plataforma independiente · Solo SKYHOP en el catálogo actual</p><button className="text-button" onClick={()=>go('status')}>Estado {health}</button></footer>
+  </main>
+
+  {moreOpen&&<div className="sheet-backdrop" onClick={()=>setMoreOpen(false)}><section className="more-sheet" onClick={e=>e.stopPropagation()} aria-label="Más secciones">
+   <div className="sheet-head"><h2>Más en NEXORA</h2><button className="icon-button" onClick={()=>setMoreOpen(false)} aria-label="Cerrar"><X size={21}/></button></div>
+   {nav.filter(n=>!mobilePrimary.includes(n.id)).map(({id,label,Icon})=><button key={id} className="sheet-link" onClick={()=>go(id)}><Icon size={21}/>{label}<ChevronRight size={18}/></button>)}
+   {isAdmin&&<button className="sheet-link" onClick={()=>go('admin')}><ShieldCheck size={21}/>NEXORA ADMIN<ChevronRight size={18}/></button>}
+   <button className="sheet-link" onClick={()=>go('account')}><UserRound size={21}/>{user?(nickname||'Cuenta'):'Acceder'}<ChevronRight size={18}/></button>
+   <label className="sheet-device">Dispositivo<select value={device} onChange={e=>setDevice(e.target.value as Device)}>{devices.map(d=><option key={d}>{d}</option>)}</select></label>
+  </section></div>}
+  <nav className="mobile-nav" aria-label="Navegación móvil">
+   {nav.filter(n=>mobilePrimary.includes(n.id)).map(({id,label,Icon})=><button key={id} className={section===id||(id==='explore'&&section==='game')?'active':''} onClick={()=>go(id)}><Icon size={22}/><span>{label==='QUICK PLAY'?'PLAY':label}</span></button>)}
+   <button className={moreOpen||['devices','updates','status','about','admin','account'].includes(section)?'active':''} onClick={()=>setMoreOpen(true)}><MoreHorizontal size={22}/><span>MORE</span></button>
+  </nav>
+ </div>
 }
-function Auth(p:any){if(!backendConfigured)return <article className="panel"><h2>Cuenta</h2><p>Autenticación preparada, pendiente de conectar la clave pública de Supabase.</p></article>;if(p.user)return <article className="panel"><h2>Cuenta</h2><p>Sesión iniciada como {p.nickname||'jugador'}.</p><button onClick={()=>supabase?.auth.signOut()}>Cerrar sesión</button></article>;
- return <article className="panel"><h2>Cuenta</h2><input placeholder="Apodo público" value={p.nickname} onChange={e=>p.setNickname(e.target.value)}/><input placeholder="Correo" type="email" value={p.email} onChange={e=>p.setEmail(e.target.value)}/><input placeholder="Contraseña" type="password" value={p.password} onChange={e=>p.setPassword(e.target.value)}/><div className="row"><button className="primary" onClick={()=>p.signIn(false)}>Iniciar sesión</button><button onClick={()=>p.signIn(true)}>Crear cuenta</button></div>{p.msg&&<p>{p.msg}</p>}</article>}
-function Admin({games,reload}:{games:Game[];reload:()=>void}){
- const [title,setTitle]=useState('');const [desc,setDesc]=useState('');const [status,setStatus]=useState('DEVELOPMENT');const [reports,setReports]=useState<any[]>([]);const [msg,setMsg]=useState('');
- useEffect(()=>{supabase?.from('comment_reports').select('*,game_comments(body)').order('created_at',{ascending:false}).then(({data})=>setReports(data||[]))},[]);
- const addGame=async()=>{const slug=title.toLowerCase().replace(/[^a-z0-9]+/g,'-');const {error}=await supabase!.from('games').insert({slug,title,description:desc,genre:'Arcade',devices:[...devices],status,version:'0.1.0'});setMsg(error?error.message:'Juego añadido');reload()};
- const setGameStatus=async(id:string,s:string)=>{await supabase!.from('games').update({status:s}).eq('id',id);reload()};
- const addRelease=async()=>{const g=games[0];const {error}=await supabase!.from('game_releases').insert({game_id:g.id,version:prompt('Versión')||'1.0.1',title:prompt('Título')||'Actualización',notes:prompt('Novedades')||'',fixes:'',known_issues:''});setMsg(error?error.message:'Actualización publicada');reload()};
- const addIncident=async()=>{const {error}=await supabase!.from('incidents').insert({game_id:games[0].id,title:prompt('Incidencia')||'Incidencia',status:'INVESTIGATING',message:prompt('Mensaje')||''});setMsg(error?error.message:'Incidencia abierta');reload()};
- return <><h1>Nexora Admin</h1><article className="panel"><h2>Añadir juego</h2><input placeholder="Nombre" value={title} onChange={e=>setTitle(e.target.value)}/><textarea placeholder="Descripción" value={desc} onChange={e=>setDesc(e.target.value)}/><select value={status} onChange={e=>setStatus(e.target.value)}>{['OPERATIONAL','DEGRADED','INVESTIGATING','MAINTENANCE','DEVELOPMENT','RETIRED','UNKNOWN'].map(s=><option key={s}>{s}</option>)}</select><button className="primary" onClick={addGame}>Añadir</button>{msg&&<p>{msg}</p>}</article>
- <article className="panel"><h2>Estados y publicaciones</h2>{games.map(g=><div className="row" key={g.id}><b>{g.title}</b><select value={g.status} onChange={e=>setGameStatus(g.id,e.target.value)}>{['OPERATIONAL','DEGRADED','INVESTIGATING','MAINTENANCE','DEVELOPMENT','RETIRED','UNKNOWN'].map(s=><option key={s}>{s}</option>)}</select><button onClick={async()=>{if(confirm('¿Retirar juego?')){await supabase!.from('games').update({status:'RETIRED'}).eq('id',g.id);reload()}}}>Retirar</button></div>)}<div className="row"><button onClick={addRelease}>Publicar actualización</button><button onClick={addIncident}>Abrir incidencia</button></div></article>
- <article className="panel"><h2>Moderación</h2>{reports.map(r=><div key={r.id}><p><b>{r.reason}</b>: {r.game_comments?.body}</p><button onClick={async()=>{await supabase!.from('game_comments').update({hidden:true}).eq('id',r.comment_id)}}>Ocultar comentario</button><button onClick={async()=>{await supabase!.from('game_comments').delete().eq('id',r.comment_id)}}>Eliminar comentario</button></div>)}{!reports.length&&<p>Sin denuncias.</p>}</article></>
+
+function Admin({games,reload,statusBadge}:{games:Game[];reload:()=>void;statusBadge:(s:string)=>any}){
+ const [gameId,setGameId]=useState(games[0]?.id||'');const game=games.find(g=>g.id===gameId)||games[0];
+ const [form,setForm]=useState<any>({});const [release,setRelease]=useState({version:'',title:'',notes:'',fixes:'',known_issues:''});
+ const [incident,setIncident]=useState({title:'',status:'INVESTIGATING',message:''});const [reports,setReports]=useState<any[]>([]);const [msg,setMsg]=useState('');
+ const [newGame,setNewGame]=useState({title:'',description:'',genre:'Arcade',cover_url:'',status:'DEVELOPMENT',version:'0.1.0',devices:['Windows','Android','iPhone'] as string[]});
+ useEffect(()=>{if(game)setForm({...game})},[game?.id]);
+ const loadReports=useCallback(()=>{supabase?.from('comment_reports').select('*,game_comments(body,hidden)').order('created_at',{ascending:false}).then(({data})=>setReports(data||[]))},[]);
+ useEffect(loadReports,[loadReports]);
+ if(!game)return <p className="empty">No hay juegos para administrar.</p>;
+ const done=(error:any,ok:string)=>{setMsg(error?error.message:ok);reload();loadReports()};
+ const toggleDevice=(list:string[],d:string,set:(v:string[])=>void)=>set(list.includes(d)?list.filter(x=>x!==d):[...list,d]);
+ const deviceChecks=(list:string[],set:(v:string[])=>void)=><div className="checks">{devices.map(d=><label key={d}><input type="checkbox" checked={list.includes(d)} onChange={()=>toggleDevice(list,d,set)}/>{d}</label>)}</div>;
+ return <><div className="page-head"><p className="eyebrow">NEXORA ADMIN</p><h1>Administración</h1><p>Solo visible y operable con rol admin verificado por RLS.</p></div>
+ {msg&&<p className="form-msg panel">{msg}</p>}
+ <section className="panel admin-panel"><h2>Juego seleccionado</h2><label>Editar, publicar e incidencias se aplican a<select value={game.id} onChange={e=>setGameId(e.target.value)}>{games.map(g=><option key={g.id} value={g.id}>{g.title}</option>)}</select></label>
+ <div className="form-grid"><label>Nombre<input value={form.title||''} onChange={e=>setForm({...form,title:e.target.value})}/></label>
+ <label>Género<input value={form.genre||''} onChange={e=>setForm({...form,genre:e.target.value})}/></label>
+ <label>Versión<input value={form.version||''} onChange={e=>setForm({...form,version:e.target.value})}/></label>
+ <label>Estado<select value={form.status||'UNKNOWN'} onChange={e=>setForm({...form,status:e.target.value})}>{statuses.map(s=><option key={s}>{s}</option>)}</select></label>
+ <label className="span2">Portada URL<input placeholder="/assets/skyhop/cover.webp o URL pública" value={form.cover_url||''} onChange={e=>setForm({...form,cover_url:e.target.value||null})}/></label>
+ <label className="span2">Descripción<textarea value={form.description||''} onChange={e=>setForm({...form,description:e.target.value})}/></label>
+ <label className="span2">Problemas conocidos<textarea value={form.known_issues||''} onChange={e=>setForm({...form,known_issues:e.target.value})}/></label></div>
+ <h3>Compatibilidad</h3>{deviceChecks(form.devices||[],v=>setForm({...form,devices:v}))}
+ <div className="row"><button className="primary" onClick={async()=>{const {error}=await supabase!.from('games').update({title:form.title,genre:form.genre,version:form.version,status:form.status,cover_url:form.cover_url,description:form.description,known_issues:form.known_issues,devices:form.devices}).eq('id',game.id);done(error,'Juego actualizado')}}>Guardar cambios</button>
+ <button onClick={async()=>{if(confirm(`¿Retirar ${game.title}?`)){const {error}=await supabase!.from('games').update({status:'RETIRED'}).eq('id',game.id);done(error,'Juego retirado')}}}>Retirar juego</button>{statusBadge(game.status)}</div></section>
+
+ <div className="admin-grid"><section className="panel admin-panel"><h2>Publicar actualización para {game.title}</h2>
+ {(['version','title','notes','fixes','known_issues'] as const).map(k=><label key={k}>{k==='version'?'Versión':k==='title'?'Título':k==='notes'?'Novedades y mejoras':k==='fixes'?'Correcciones':'Problemas conocidos'}
+ {k==='version'||k==='title'?<input value={release[k]} onChange={e=>setRelease({...release,[k]:e.target.value})}/>:<textarea value={release[k]} onChange={e=>setRelease({...release,[k]:e.target.value})}/>}</label>)}
+ <button className="primary" onClick={async()=>{const {error}=await supabase!.from('game_releases').insert({game_id:game.id,...release});done(error,`Actualización publicada en ${game.title}`)}}>Publicar en {game.title}</button></section>
+
+ <section className="panel admin-panel"><h2>Abrir incidencia en {game.title}</h2><label>Título<input value={incident.title} onChange={e=>setIncident({...incident,title:e.target.value})}/></label>
+ <label>Estado<select value={incident.status} onChange={e=>setIncident({...incident,status:e.target.value})}>{statuses.map(s=><option key={s}>{s}</option>)}</select></label>
+ <label>Mensaje<textarea value={incident.message} onChange={e=>setIncident({...incident,message:e.target.value})}/></label>
+ <button className="primary" onClick={async()=>{const {error}=await supabase!.from('incidents').insert({game_id:game.id,...incident});done(error,`Incidencia abierta en ${game.title}`)}}>Abrir incidencia</button></section></div>
+
+ <section className="panel admin-panel"><h2>Añadir juego</h2><div className="form-grid">
+ <label>Nombre<input value={newGame.title} onChange={e=>setNewGame({...newGame,title:e.target.value})}/></label>
+ <label>Género<input value={newGame.genre} onChange={e=>setNewGame({...newGame,genre:e.target.value})}/></label>
+ <label>Versión<input value={newGame.version} onChange={e=>setNewGame({...newGame,version:e.target.value})}/></label>
+ <label>Estado<select value={newGame.status} onChange={e=>setNewGame({...newGame,status:e.target.value})}>{statuses.map(s=><option key={s}>{s}</option>)}</select></label>
+ <label className="span2">Portada URL<input value={newGame.cover_url} onChange={e=>setNewGame({...newGame,cover_url:e.target.value})}/></label>
+ <label className="span2">Descripción<textarea value={newGame.description} onChange={e=>setNewGame({...newGame,description:e.target.value})}/></label></div>
+ {deviceChecks(newGame.devices,v=>setNewGame({...newGame,devices:v}))}
+ <button className="primary" onClick={async()=>{const slug=newGame.title.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  const {error}=await supabase!.from('games').insert({slug,title:newGame.title,description:newGame.description,genre:newGame.genre,cover_url:newGame.cover_url||null,devices:newGame.devices,status:newGame.status,version:newGame.version});done(error,'Juego añadido')}}>Añadir juego</button></section>
+
+ <section className="panel admin-panel"><h2>Moderación y denuncias</h2>{reports.map(r=><article className="report" key={r.id}><p><b>{r.reason}</b> · {fmt(r.created_at)}</p><p>{r.game_comments?.body||'Comentario no disponible'}{r.game_comments?.hidden?' · oculto':''}</p>
+ <div className="row"><button onClick={async()=>{const {error}=await supabase!.from('game_comments').update({hidden:true}).eq('id',r.comment_id);done(error,'Comentario ocultado')}}>Ocultar</button>
+ <button onClick={async()=>{const {error}=await supabase!.from('game_comments').update({hidden:false}).eq('id',r.comment_id);done(error,'Comentario restaurado')}}>Restaurar</button>
+ <button onClick={async()=>{if(confirm('¿Eliminar comentario denunciado?')){const {error}=await supabase!.from('game_comments').delete().eq('id',r.comment_id);done(error,'Comentario eliminado')}}}>Eliminar</button>
+ <button onClick={async()=>{const {error}=await supabase!.from('comment_reports').delete().eq('id',r.id);done(error,'Denuncia descartada')}}>Descartar denuncia</button></div></article>)}
+ {!reports.length&&<p className="empty">Sin denuncias pendientes.</p>}</section></>
 }
