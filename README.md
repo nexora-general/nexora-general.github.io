@@ -1,4 +1,4 @@
-# NEXORA V1.1
+# NEXORA V1.2
 
 Plataforma web independiente de videojuegos. Catálogo inicial: solo **SKYHOP**.
 
@@ -22,3 +22,9 @@ La migración crea perfiles, roles admin, juegos, votos únicos, comentarios con
 
 ## Despliegue
 GitHub Actions compila React + TypeScript + Vite y despliega en GitHub Pages al hacer push a `main`.
+
+## V1.2
+- Rankings: ejecutar `supabase/migrations/20261218020000_nexora_v1_2_rankings_status.sql` tras las anteriores. Crea `game_scores`, vista `game_leaderboard` (mejor marca por usuario/juego) y RPC `submit_game_score` validada (login, rango 0–10000, juego jugable, límite 20/min y antiduplicado); sin inserción directa desde el cliente.
+- Puntos NEXORA globales: 1000 al primer puesto de cada juego y escala lineal por percentil hasta 0; se suman entre juegos.
+- Estados: comprobación real de Supabase (Auth health + consulta a `games`) con CHECKING/OPERATIVO/DEGRADADO/OFFLINE; sin UNKNOWN permanente.
+- iOS: viewport sin zoom y `touch-action:manipulation`; la barra accesoria del teclado de Safari (tick/flechas) la controla iOS y no puede ocultarse desde una web estándar sin APIs privadas.
