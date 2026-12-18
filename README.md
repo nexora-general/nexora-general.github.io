@@ -52,3 +52,21 @@ GitHub Actions compila React + TypeScript + Vite y publica `dist` en GitHub Page
 - Ejecutar `npm ci` y `npm run build` en un entorno con acceso al registro de npm.
 - Verificar las migraciones en el proyecto Supabase y probar login, RLS, comentarios, votos y envío de puntuaciones con cuentas de prueba.
 - Probar la interfaz en iPhone, Android y escritorio; una compilación correcta no sustituye las pruebas reales en dispositivos.
+
+
+## NEXORA V1.2 — catálogo reciente y modo sin conexión
+
+- La portada se centra en el lanzamiento reciente NEXORA MERGE y en actualizaciones publicadas durante los últimos 30 días. No vuelve a presentar títulos antiguos como novedad.
+- NEXORA MERGE es un puzzle original de combinación de fichas, jugable con teclado, WASD y gestos táctiles.
+- MERGE no requiere conexión durante la partida. El récord se guarda en `localStorage` del dispositivo y no se envía al ranking global.
+- Se añadió un manifiesto PWA y un service worker que almacena la app shell y recursos estáticos después de una primera visita online. La disponibilidad offline depende de que el navegador haya instalado el service worker y completado la caché.
+- Cuentas, votos, comentarios y rankings globales siguen requiriendo conexión y Supabase.
+- La portada no muestra SKYHOP como destacado ni como novedad. El catálogo completo y las secciones administrativas conservan los datos de juegos publicados.
+
+### Comprobación antes de publicar
+
+1. Ejecutar `npm ci`.
+2. Ejecutar `npm run build`.
+3. Publicar `dist/` mediante el workflow de GitHub Pages.
+4. Abrir la web online una vez, esperar a que el service worker se active y después probar el modo avión.
+5. Confirmar que NEXORA MERGE abre y guarda el récord local sin red. Confirmar que rankings/cuentas muestran estado de conexión y no simulan datos.

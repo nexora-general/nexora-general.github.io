@@ -2,6 +2,7 @@ import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import type {User} from '@supabase/supabase-js';
 import {Bookmark,BookmarkCheck,ChevronRight,Clock3,Compass,Flag,Gamepad2,Home,Info,LayoutGrid,LibraryBig,MonitorSmartphone,MoreHorizontal,Play,Search,ShieldCheck,ThumbsDown,Trophy,ThumbsUp,UserRound,Wifi,WifiOff,Wrench,X,Zap} from 'lucide-react';
 import Skyhop from './Skyhop';
+import NexoraMerge from './NexoraMerge';
 import {backendConfigured,supabase,supabaseUrl} from './supabase';
 
 type Section='home'|'explore'|'quick'|'library'|'devices'|'updates'|'status'|'about'|'leaderboards'|'game'|'admin'|'account';
@@ -17,14 +18,12 @@ const statuses=['OPERATIONAL','DEGRADED','MAINTENANCE','DEVELOPMENT','RETIRED','
 type Health='CHECKING'|'OPERATIONAL'|'DEGRADED'|'MAINTENANCE'|'OFFLINE'|'UNAVAILABLE';
 type Score={game_id:string;user_id:string;nickname:string;best_score:number;updated_at:string};
 const statusLabel=(s:string)=>({OPERATIONAL:'OPERATIVO',DEGRADED:'DEGRADADO',MAINTENANCE:'EN MANTENIMIENTO',DEVELOPMENT:'EN DESARROLLO',RETIRED:'ELIMINADO',OFFLINE:'TEMPORALMENTE NO DISPONIBLE',CHECKING:'COMPROBANDO',UNAVAILABLE:'ESTADO NO DISPONIBLE TEMPORALMENTE',INVESTIGATING:'INVESTIGANDO'} as Record<string,string>)[s]||'Estado no disponible temporalmente';
-const hasGameEngine=(g:Game)=>g.slug==='skyhop';
-// Juegos marcados para funcionar sin conexión. Añadir aquí el slug cuando su motor y recursos estén cacheados.
-const OFFLINE_GAMES=new Set(['skyhop']);
-const isOfflineGame=(g:Game)=>OFFLINE_GAMES.has(g.slug);
-type PendingScore={game_id:string;slug:string;score:number;user_id:string;queued_at:string};
-const PENDING_KEY='nexora-pending-scores';
+const hasGameEngine=(g:Game)=>g.slug==='skyhop'||g.slug==='nexora-merge';
 const playable=(g:Game)=>hasGameEngine(g)&&['OPERATIONAL','DEGRADED'].includes(g.status);
 const launchLabel=(g:Game)=>!hasGameEngine(g)?'Próximamente':playable(g)?'Jugar':statusLabel(g.status);
+type PendingScore={game_id:string;slug:string;score:number;user_id:string;queued_at:string};
+const PENDING_KEY='nexora-pending-scores';
+const mergeGame:Game={id:'nexora-merge-local',slug:'nexora-merge',title:'NEXORA MERGE',description:'Un puzzle arcade offline: combina fichas iguales, crea números mayores y supera tu récord local.',genre:'Puzzle',cover_url:'/assets/nexora/merge-cover.svg',devices:[...devices],status:'OPERATIONAL',version:'1.0.0',published_at:'2026-12-19T00:00:00.000Z',known_issues:'Récord guardado localmente; no incluye ranking global.'};
 const fallbackGame:Game={id:'skyhop-local',slug:'skyhop',title:'SKYHOP',description:'Un arcade rápido y original: haz ascender a tu pájaro, atraviesa los huecos entre tuberías y supera tu récord.',genre:'Arcade',cover_url:null,devices:[...devices],status:'OPERATIONAL',version:'1.0.0',published_at:'2026-12-18T00:00:00.000Z',known_issues:''};
 const nav:{id:Section;label:string;Icon:any}[]=[
  {id:'home',label:'HOME',Icon:Home},{id:'explore',label:'EXPLORE',Icon:Compass},{id:'quick',label:'QUICK PLAY',Icon:Zap},{id:'library',label:'LIBRARY',Icon:LibraryBig},
@@ -34,7 +33,7 @@ function detect():Device{const u=navigator.userAgent;if(/iPhone/i.test(u))return
 const fmt=(d:string)=>{const date=new Date(d);return Number.isNaN(date.getTime())?'Fecha no disponible':new Intl.DateTimeFormat('es-ES',{dateStyle:'medium',timeStyle:'short'}).format(date)};
 function readStorage<T>(key:string,fallback:T):T{try{const raw=window.localStorage.getItem(key);return raw===null?fallback:JSON.parse(raw) as T}catch{return fallback}}
 function writeStorage(key:string,value:unknown){try{window.localStorage.setItem(key,JSON.stringify(value))}catch{/* El almacenamiento puede estar bloqueado en algunos navegadores. */}}
-const asset=(g:Game,kind:'hero'|'cover'|'thumbnail'|'icon')=>g.slug==='skyhop'?`/assets/skyhop/${kind}.webp`:(g.cover_url||'/assets/nexora/game-placeholder.svg');
+const asset=(g:Game,kind:'hero'|'cover'|'thumbnail'|'icon')=>g.slug==='skyhop'?`/assets/skyhop/${kind}.webp`:g.slug==='nexora-merge'?'/assets/nexora/merge-cover.svg':(g.cover_url||'/assets/nexora/game-placeholder.svg');
 const compatible=(g:Game,d:Device)=>g.devices.includes(d);
 const emptyVotes:VoteSummary={likes:0,dislikes:0,mine:null};
 
@@ -50,14 +49,14 @@ export default function App(){
  const [lastAccess,setLastAccess]=useState<Record<string,string>>(()=>{const v=readStorage<unknown>('nexora-last-access',{});return v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,string>:{} });
  const [now,setNow]=useState(Date.now());const [health,setHealth]=useState<Health>('CHECKING');const [healthAt,setHealthAt]=useState<string|null>(null);const [moreOpen,setMoreOpen]=useState(false);const [scores,setScores]=useState<Score[]>([]);const [rankQuery,setRankQuery]=useState('');const [rankTab,setRankTab]=useState<'game'|'global'>('game');const [loading,setLoading]=useState(backendConfigured);const [online,setOnline]=useState(()=>navigator.onLine);const [pendingCount,setPendingCount]=useState(()=>{const v=readStorage<unknown>(PENDING_KEY,[]);return Array.isArray(v)?v.length:0});
  const userRef=useRef<User|null>(null);userRef.current=user;const gamesRef=useRef<Game[]>(games);gamesRef.current=games;
- const genres=useMemo(()=>['Todos',...Array.from(new Set(games.map(g=>g.genre)))],[games]);
+ const catalogGames=useMemo(()=>[...games,mergeGame],[games]);
+ const genres=useMemo(()=>['Todos',...Array.from(new Set(catalogGames.map(g=>g.genre)))],[catalogGames]);
  const votes=voteMap[selected.id]||emptyVotes;
- const visible=useMemo(()=>{const df=deviceFilter==='mine'?device:deviceFilter;const list=games.filter(g=>(df==='all'||compatible(g,df))&&(genre==='Todos'||g.genre===genre)&&(g.title+' '+g.description+' '+g.genre).toLowerCase().includes(query.trim().toLowerCase()));
-  return [...list].sort((a,b)=>sort==='new'?+new Date(b.published_at)-+new Date(a.published_at):sort==='rating'?(((voteMap[b.id]?.likes||0)-(voteMap[b.id]?.dislikes||0))-((voteMap[a.id]?.likes||0)-(voteMap[a.id]?.dislikes||0))):(((voteMap[b.id]?.likes||0)+(voteMap[b.id]?.dislikes||0))-((voteMap[a.id]?.likes||0)+(voteMap[a.id]?.dislikes||0))))},[games,device,deviceFilter,genre,query,sort,voteMap]);
- const featured=games.find(g=>playable(g)&&compatible(g,device))||games.find(g=>hasGameEngine(g))||games[0]||fallbackGame;
+ const visible=useMemo(()=>{const df=deviceFilter==='mine'?device:deviceFilter;const list=catalogGames.filter(g=>(df==='all'||compatible(g,df))&&(genre==='Todos'||g.genre===genre)&&(g.title+' '+g.description+' '+g.genre).toLowerCase().includes(query.trim().toLowerCase()));
+  return [...list].sort((a,b)=>sort==='new'?+new Date(b.published_at)-+new Date(a.published_at):sort==='rating'?(((voteMap[b.id]?.likes||0)-(voteMap[b.id]?.dislikes||0))-((voteMap[a.id]?.likes||0)-(voteMap[a.id]?.dislikes||0))):(((voteMap[b.id]?.likes||0)+(voteMap[b.id]?.dislikes||0))-((voteMap[a.id]?.likes||0)+(voteMap[a.id]?.dislikes||0))))},[catalogGames,device,deviceFilter,genre,query,sort,voteMap]);
  const go=(s:Section)=>{setSection(s);setMoreOpen(false);requestAnimationFrame(()=>window.scrollTo(0,0))};
  useEffect(()=>{window.scrollTo(0,0)},[section]);
- const play=(g:Game)=>{if(!hasGameEngine(g)){setAuthMsg(`${g.title} todavía no tiene un motor de juego integrado. No se iniciará SKYHOP por error.`);setSelected(g);go('game');return}if(!playable(g)){setAuthMsg(`${g.title}: ${statusLabel(g.status)}. No se puede iniciar ahora.`);setSelected(g);go('game');return}setSelected(g);setLastAccess(m=>({...m,[g.slug]:new Date().toISOString()}));go('quick')};
+ const play=(g:Game)=>{if(g.slug==='nexora-merge'){setSelected(g);setLastAccess(m=>({...m,[g.slug]:new Date().toISOString()}));go('quick');return}if(!hasGameEngine(g)){setAuthMsg(`${g.title} todavía no tiene un motor de juego integrado. No se iniciará otro juego por error.`);setSelected(g);go('game');return}if(!playable(g)){setAuthMsg(`${g.title}: ${statusLabel(g.status)}. No se puede iniciar ahora.`);setSelected(g);go('game');return}setSelected(g);setLastAccess(m=>({...m,[g.slug]:new Date().toISOString()}));go('quick')};
  const openGame=(g:Game)=>{setSelected(g);setDetailTab('overview');go('game')};
  useEffect(()=>{writeStorage('nexora-device',device)},[device]);
  useEffect(()=>{writeStorage('nexora-library',library)},[library]);
@@ -77,7 +76,7 @@ export default function App(){
   if(vs.data){const map:Record<string,VoteSummary>={};for(const v of vs.data){map[v.game_id]??={...emptyVotes};if(v.value===1)map[v.game_id].likes++;else map[v.game_id].dislikes++;if(v.user_id===userRef.current?.id)map[v.game_id].mine=v.value}setVoteMap(map)}
   if(sc.data)setScores(sc.data as Score[]);
  }catch(error){setAuthMsg(error instanceof Error?`No se pudieron cargar algunos datos: ${error.message}`:'No se pudieron cargar algunos datos.')}finally{setLoading(false)}},[]);
- const loadComments=useCallback(async(gameId:string)=>{if(!supabase||gameId==='skyhop-local'){setComments([]);return}try{const {data,error}=await supabase.from('game_comments').select('*,profiles(nickname)').eq('game_id',gameId).order('created_at',{ascending:false});if(error)setAuthMsg(error.message);else if(data)setComments(data as Comment[])}catch(error){setAuthMsg(error instanceof Error?error.message:'No se pudieron cargar los comentarios.')}},[]);
+ const loadComments=useCallback(async(gameId:string)=>{if(!supabase||gameId.endsWith('-local')){setComments([]);return}try{const {data,error}=await supabase.from('game_comments').select('*,profiles(nickname)').eq('game_id',gameId).order('created_at',{ascending:false});if(error)setAuthMsg(error.message);else if(data)setComments(data as Comment[])}catch(error){setAuthMsg(error instanceof Error?error.message:'No se pudieron cargar los comentarios.')}},[]);
  useEffect(()=>{load();if(!supabase)return;supabase.auth.getUser().then(({data})=>setUser(data.user));
   const {data}=supabase.auth.onAuthStateChange((_e,s)=>setUser(s?.user||null));return()=>data.subscription.unsubscribe()},[load]);
  useEffect(()=>{load()},[user?.id,load]);
@@ -116,7 +115,7 @@ export default function App(){
  const statusBadge=(s:string)=><span className={`status status-${s.toLowerCase()}`}><span className="status-dot"/>{statusLabel(s)}</span>;
  const gameCard=(g:Game)=><article className="game-card" key={g.id}>
   <button className="card-cover" onClick={()=>openGame(g)} aria-label={`Abrir ficha de ${g.title}`}><img src={asset(g,'thumbnail')} alt={`Portada de ${g.title}`} loading="lazy" width="800" height="450"/><span className="cover-shade"/><span className="cover-status">{statusBadge(g.status)}</span></button>
-  <div className="card-body"><div className="card-title"><div><h3>{g.title}</h3><p className="meta">{g.genre} · v{g.version}{isOfflineGame(g)?' · Sin conexión':''}</p></div>{voteButtons(g)}</div>
+  <div className="card-body"><div className="card-title"><div><h3>{g.title}</h3><p className="meta">{g.genre} · v{g.version}{g.slug==='nexora-merge'?' · OFFLINE':''}</p></div>{g.slug==='nexora-merge'?<span className="offline-pill">OFFLINE</span>:voteButtons(g)}</div>
   <p className="description">{g.description}</p><p className="compat">{compatible(g,device)?`Compatible con ${device}`:`No declarado para ${device}`} · {g.devices.join(', ')}</p>
   <div className="card-actions"><button className="primary" disabled={!playable(g)} onClick={()=>play(g)}><Play size={18}/> {launchLabel(g)}</button><button onClick={()=>openGame(g)}>Ficha</button>
   <button className="icon-button" onClick={()=>toggleLibrary(g)} aria-label={library.includes(g.slug)?'Quitar de Library':'Guardar en Library'}>{library.includes(g.slug)?<BookmarkCheck size={20}/>:<Bookmark size={20}/>}</button></div></div></article>;
@@ -157,27 +156,27 @@ export default function App(){
 
   <main>
    {!online&&<div className="notice offline-notice" role="status"><WifiOff size={20}/><p><b>Sin conexión.</b>{pendingCount?` ${pendingCount} puntuación(es) esperando sincronización.`:''}</p></div>}
-   {!backendConfigured&&<div className="notice"><ShieldCheck size={20}/><p><b>Backend pendiente de conexión pública.</b> SKYHOP funciona como invitado; votos y comentarios no muestran cifras inventadas.</p></div>}
+   {!backendConfigured&&<div className="notice"><ShieldCheck size={20}/><p><b>Backend pendiente de conexión pública.</b> Los juegos offline pueden funcionar sin conexión; las funciones sociales requieren el backend.</p></div>}
    {loading&&<p className="loading">Cargando catálogo…</p>}
 
    {section==='home'&&<>
-    <section className="welcome"><div><p className="eyebrow">PLATAFORMA INDEPENDIENTE</p><h1>Tu próximo juego empieza aquí.</h1><p>Descubre títulos originales, juega al instante y guarda tus favoritos. Sin instalar nada.</p></div>
-    <div className="welcome-stats"><span><b>{games.length}</b> juego{games.length===1?'':'s'}</span><span><b>{device}</b> detectado</span><span>{statusBadge(health)}</span></div></section>
-    <section className="hero"><img src={asset(featured,'hero')} alt={`Arte destacado de ${featured.title}`} width="1600" height="900"/><div className="hero-overlay">
-     <div className="hero-copy"><p className="eyebrow">JUEGO DESTACADO · {featured.genre.toUpperCase()}</p><h2>{featured.title}</h2><p>{featured.description}</p>
-     <div className="hero-meta">{statusBadge(featured.status)}<span>v{featured.version}</span><span>{compatible(featured,device)?`Compatible con ${device}`:`Revisa compatibilidad para ${device}`}</span>{voteButtons(featured)}</div>
-     <div className="row"><button className="primary play-now" disabled={!playable(featured)} onClick={()=>play(featured)}><Play size={22} fill="currentColor"/> {launchLabel(featured)}</button><button className="ghost-light" onClick={()=>openGame(featured)}>Ver ficha <ChevronRight size={18}/></button></div></div></div></section>
-
-    {games.filter(g=>g.id!==featured.id).length>0&&<section className="content-section"><div className="section-head"><div><p className="eyebrow">SELECCIÓN</p><h2>Juegos destacados</h2></div><button className="text-button" onClick={()=>go('explore')}>Explorar todo <ChevronRight size={17}/></button></div>
-     <div className="games-grid">{games.filter(g=>g.id!==featured.id).slice(0,6).map(gameCard)}</div></section>}
+    <section className="welcome home-welcome"><div><p className="eyebrow">NEXORA · PLAY MORE</p><h1>Juegos nuevos. Sin complicaciones.</h1><p>Descubre experiencias independientes, juega desde tu navegador y guarda tus récords.</p></div>
+     <div className="welcome-stats"><span><b>{games.filter(g=>g.slug!=='skyhop').length+1}</b> juegos visibles</span><span><b>{device}</b> detectado</span><span>{statusBadge(health)}</span></div></section>
+    <section className="home-new-game">
+     <div className="home-new-art"><img src="/assets/nexora/merge-cover.svg" alt="Arte de NEXORA Merge"/></div>
+     <div className="home-new-copy"><p className="eyebrow">NUEVO EN NEXORA · v1.0.0</p><h2>NEXORA MERGE</h2><p>Combina fichas, encadena movimientos y supera tu récord. Un puzzle rápido que funciona completamente sin Internet.</p>
+      <div className="home-tags"><span>PUZZLE</span><span>OFFLINE</span><span>RÉCORD LOCAL</span></div>
+      <div className="row"><button className="primary play-now" onClick={()=>play(mergeGame)}><Play size={19} fill="currentColor"/> Jugar ahora</button><button onClick={()=>{setSelected(mergeGame);go('quick')}}>Detalles</button></div>
+     </div>
+    </section>
+    <section className="content-section"><div className="section-head"><div><p className="eyebrow">RECIENTEMENTE ACTUALIZADOS</p><h2>Últimas novedades</h2></div><button className="text-button" onClick={()=>go('updates')}>Ver historial <ChevronRight size={17}/></button></div>
+     {(()=>{const cutoff=Date.now()-30*24*60*60*1000;const recent=releases.filter(r=>new Date(r.published_at).getTime()>=cutoff&&games.some(g=>g.id===r.game_id&&g.slug!=='skyhop')).sort((a,b)=>+new Date(b.published_at)-+new Date(a.published_at)).slice(0,3);return recent.length?<div className="recent-updates">{recent.map(releaseCard)}</div>:<div className="recent-empty"><Clock3 size={20}/><span>No hay actualizaciones recientes publicadas. Aquí solo aparecerán novedades de los últimos 30 días.</span></div>})()}
+    </section>
     <section className="home-activity"><article className="panel activity-card"><p className="eyebrow">COMPETICIÓN GLOBAL</p><h2>Rankings</h2>
-     {globalScores.length?<ol className="mini-ranking">{globalScores.slice(0,3).map((x,i)=><li key={x.user_id}><b>{i+1}</b><span>{x.nickname}</span><strong>{x.points} pts NEXORA</strong></li>)}</ol>:<p>Aún no hay puntuaciones guardadas. Juega con tu cuenta para aparecer en el ranking.</p>}
+     {globalScores.length?<ol className="mini-ranking">{globalScores.slice(0,3).map((x,i)=><li key={x.user_id}><b>{i+1}</b><span>{x.nickname}</span><strong>{x.points} pts NEXORA</strong></li>)}</ol>:<p>Aún no hay puntuaciones globales guardadas.</p>}
      <button className="primary" onClick={()=>go('leaderboards')}><Trophy size={18}/> Ver rankings</button></article>
-     <article className="panel activity-card"><p className="eyebrow">ACTIVIDAD</p><h2>Novedades y estado</h2>
-     {releases.length?releases.slice(0,2).map(releaseCard):<p>Sin actualizaciones publicadas todavía.</p>}
-     <div className="row"><span>Backend {statusBadge(health)}</span><button onClick={()=>go('updates')}>Updates</button><button onClick={()=>go('status')}>Estado</button></div></article></section>
-    <section className="status-strip"><div><p className="eyebrow">NEXORA STATUS</p><h2>Estado de la plataforma</h2><p>Backend y juego se comprueban por separado. Si falla la comprobación verás «Estado no disponible temporalmente».</p></div>
-     <div className="status-items"><span>Backend {statusBadge(health)}</span><span>{featured.title} {statusBadge(featured.status)}</span><button onClick={()=>go('status')}>Centro de estado</button></div></section>
+     <article className="panel activity-card"><p className="eyebrow">PLATAFORMA</p><h2>Estado del servicio</h2><p>El catálogo y los juegos offline pueden abrirse sin conexión cuando sus archivos estén almacenados. Las cuentas, rankings y funciones sociales necesitan Internet.</p>
+     <div className="row"><span>Backend {statusBadge(health)}</span><button onClick={()=>go('status')}>Centro de estado</button></div></article></section>
    </>}
 
    {section==='explore'&&<><div className="page-head"><p className="eyebrow">EXPLORE</p><h1>Descubre juegos</h1><p>Busca y filtra por dispositivo, género y valoración real de la comunidad.</p></div>
@@ -187,15 +186,17 @@ export default function App(){
     <label>Ordenar<select value={sort} onChange={e=>setSort(e.target.value as any)}><option value="popular">Popularidad</option><option value="new">Novedades</option><option value="rating">Valoraciones</option></select></label></div>
     <div className="games-grid">{visible.map(gameCard)}</div>{!visible.length&&<div className="empty-panel"><LayoutGrid size={28}/><p>No hay juegos con esos filtros. Prueba otro dispositivo o limpia la búsqueda.</p><button onClick={()=>{setQuery('');setGenre('Todos');setDeviceFilter('all')}}>Limpiar filtros</button></div>}</>}
 
+   {section==='quick'&&selected.slug==='nexora-merge'&&<><div className="page-head compact"><p className="eyebrow">QUICK PLAY · OFFLINE</p><h1>NEXORA MERGE</h1><p>Un puzzle que puedes jugar sin conexión.</p></div><NexoraMerge onBack={()=>go('explore')}/></>}
+
    {section==='quick'&&selected.slug==='skyhop'&&<><div className="page-head compact"><p className="eyebrow">QUICK PLAY</p><h1>{selected.title}</h1><p>Espacio o clic en ordenador. Toca la pantalla en móvil. Pulsa P o el botón para pausar.</p></div>
     <div className="quick-layout"><Skyhop onGameOver={submitScore}/><aside className="panel quick-info"><img src={asset(selected,'icon')} alt={`Icono de ${selected.title}`} width="512" height="512"/><h2>{selected.title}</h2><p>{selected.description}</p>
     <dl><div><dt>Género</dt><dd>{selected.genre}</dd></div><div><dt>Versión</dt><dd>v{selected.version}</dd></div><div><dt>Estado</dt><dd>{statusLabel(selected.status)}</dd></div><div><dt>Dispositivos</dt><dd>{selected.devices.join(', ')}</dd></div></dl>
     {voteButtons(selected,true)}<div className="row"><button onClick={()=>openGame(selected)}>Ficha completa</button><button onClick={()=>toggleLibrary(selected)}>{library.includes(selected.slug)?'Quitar de Library':'Guardar'}</button></div></aside></div></>}
 
-   {section==='quick'&&selected.slug!=='skyhop'&&<div className="empty-panel"><Gamepad2 size={30}/><p>Este juego todavía no está integrado en Quick Play.</p><button onClick={()=>go('game')}>Ver ficha</button></div>}
+   {section==='quick'&&selected.slug!=='skyhop'&&selected.slug!=='nexora-merge'&&<div className="empty-panel"><Gamepad2 size={30}/><p>Este juego todavía no está integrado en Quick Play.</p><button onClick={()=>go('game')}>Ver ficha</button></div>}
 
    {section==='library'&&<><div className="page-head"><p className="eyebrow">LIBRARY</p><h1>Tu biblioteca</h1><p>Juegos guardados en este navegador, con acceso rápido y último acceso.</p></div>
-    <div className="games-grid">{games.filter(g=>library.includes(g.slug)).map(g=><div key={g.id}>{gameCard(g)}<p className="last-access"><Clock3 size={15}/> {lastAccess[g.slug]?`Último acceso: ${fmt(lastAccess[g.slug])}`:'Aún no jugado desde Library'}</p></div>)}</div>
+    <div className="games-grid">{catalogGames.filter(g=>library.includes(g.slug)).map(g=><div key={g.id}>{gameCard(g)}<p className="last-access"><Clock3 size={15}/> {lastAccess[g.slug]?`Último acceso: ${fmt(lastAccess[g.slug])}`:'Aún no jugado desde Library'}</p></div>)}</div>
     {!library.length&&<div className="empty-panel"><LibraryBig size={30}/><p>Tu biblioteca está vacía.</p><button className="primary" onClick={()=>go('explore')}>Explorar juegos</button></div>}</>}
 
    {section==='leaderboards'&&<><div className="page-head"><p className="eyebrow">LEADERBOARDS</p><h1>Rankings globales</h1><p>Compite con puntuaciones reales guardadas en Supabase. Sin cuenta puedes consultarlos; para puntuar necesitas iniciar sesión.</p></div>
@@ -210,9 +211,9 @@ export default function App(){
      :<p className="empty">{rows.length?'Ningún jugador coincide con la búsqueda.':'Todavía no hay puntuaciones reales en este ranking.'}</p>}</>})()}</section></>}
 
    {section==='devices'&&<><div className="page-head"><p className="eyebrow">DEVICES</p><h1>Juega en tu dispositivo</h1><p>Detectamos <b>{detect()}</b>. Tu preferencia actual es <b>{device}</b> y se guarda en este navegador. La compatibilidad usa los metadatos de cada juego.</p></div>
-    <div className="device-grid">{devices.map(d=>{const count=games.filter(g=>compatible(g,d)).length;return <button key={d} className={device===d?'device-card active':'device-card'} onClick={()=>setDevice(d)} aria-pressed={device===d}>
+    <div className="device-grid">{devices.map(d=>{const count=catalogGames.filter(g=>compatible(g,d)).length;return <button key={d} className={device===d?'device-card active':'device-card'} onClick={()=>setDevice(d)} aria-pressed={device===d}>
      <MonitorSmartphone size={28}/><b>{d}</b><span>{count} juego{count===1?'':'s'} compatible{count===1?'':'s'}</span>{device===d&&<em>Seleccionado</em>}</button>})}</div>
-    <section className="content-section"><h2>Compatibles con {device}</h2><div className="games-grid">{games.filter(g=>compatible(g,device)).map(gameCard)}</div></section></>}
+    <section className="content-section"><h2>Compatibles con {device}</h2><div className="games-grid">{catalogGames.filter(g=>compatible(g,device)).map(gameCard)}</div></section></>}
 
    {section==='updates'&&<><div className="page-head"><p className="eyebrow">UPDATES</p><h1>Actualizaciones</h1><p>Historial cronológico publicado desde Supabase.</p></div>
     {releases.length?releases.map(releaseCard):<p className="empty">Todavía no hay publicaciones devueltas por el backend.</p>}</>}
@@ -227,7 +228,7 @@ export default function App(){
 
    {section==='about'&&<><div className="page-head"><p className="eyebrow">ABOUT</p><h1>Sobre NEXORA</h1><p>Información pública de la plataforma.</p></div>
     <div className="about-grid"><article className="panel"><h2>Qué es NEXORA</h2><p>NEXORA es una plataforma independiente de videojuegos web: descubrir, jugar al instante, votar, comentar y competir en rankings sin instalar nada.</p><p>Objetivo: un launcher rápido y multiplataforma con identidad propia y catálogo original en crecimiento.</p></article>
-    <article className="panel"><h2>Proyecto</h2><dl><div><dt>Versión</dt><dd>NEXORA V1.2</dd></div><div><dt>Catálogo actual</dt><dd>{games.map(g=>g.title).join(', ')}</dd></div><div><dt>Tecnología</dt><dd>React · TypeScript · Vite · Supabase · GitHub Pages</dd></div><div><dt>Privacidad</dt><dd>Apodos públicos, correos nunca visibles, sin mensajes privados</dd></div><div><dt>Identidad</dt><dd>Plataforma independiente · Arte original de SKYHOP</dd></div></dl>
+    <article className="panel"><h2>Proyecto</h2><dl><div><dt>Versión</dt><dd>NEXORA V1.2</dd></div><div><dt>Catálogo actual</dt><dd>{catalogGames.filter(g=>g.slug!=='skyhop').map(g=>g.title).join(', ')}</dd></div><div><dt>Tecnología</dt><dd>React · TypeScript · Vite · Supabase · GitHub Pages</dd></div><div><dt>Privacidad</dt><dd>Apodos públicos, correos nunca visibles, sin mensajes privados</dd></div><div><dt>Identidad</dt><dd>Plataforma independiente · Catálogo de juegos originales</dd></div></dl>
     <div className="row"><button onClick={()=>go('status')}>Estado de la plataforma</button><button onClick={()=>go('updates')}>Actualizaciones</button></div></article></div></>}
 
    {section==='account'&&<><div className="page-head"><p className="eyebrow">CUENTA</p><h1>Tu cuenta</h1><p>Una cuenta permite votar y comentar con tu apodo público.</p></div>{authPanel}</>}
@@ -235,23 +236,23 @@ export default function App(){
    {section==='game'&&<><button className="text-button back" onClick={()=>go('explore')}>← Volver a Explore</button>
     <section className="detail-hero"><img src={asset(selected,'cover')} alt={`Portada de ${selected.title}`} width="1280" height="720"/><div className="hero-overlay"><div className="hero-copy">
      <div className="detail-title"><img src={asset(selected,'icon')} alt=""/><div><p className="eyebrow">{selected.genre.toUpperCase()} · v{selected.version}</p><h1>{selected.title}</h1></div></div>
-     <p>{selected.description}</p>{!hasGameEngine(selected)&&<p className="engine-notice">Este título aún no tiene un motor de juego conectado.</p>}<div className="hero-meta">{statusBadge(selected.status)}<span>{selected.devices.join(' · ')}</span><span>Publicado {fmt(selected.published_at)}</span></div>
+     <p>{selected.description}</p>{selected.slug==='nexora-merge'&&<p className="offline-note">Funciona sin conexión. Récord guardado en este dispositivo; sin ranking global.</p>}{!hasGameEngine(selected)&&<p className="engine-notice">Este título aún no tiene un motor de juego conectado.</p>}<div className="hero-meta">{statusBadge(selected.status)}<span>{selected.devices.join(' · ')}</span><span>Publicado {fmt(selected.published_at)}</span></div>
      <div className="row"><button className="primary play-now" disabled={!playable(selected)} onClick={()=>play(selected)}><Play size={21} fill="currentColor"/> {launchLabel(selected)}</button>
-     <button className="ghost-light" onClick={()=>toggleLibrary(selected)}>{library.includes(selected.slug)?<BookmarkCheck size={19}/>:<Bookmark size={19}/>} {library.includes(selected.slug)?'En Library':'Guardar'}</button>{voteButtons(selected,true)}</div>
+     <button className="ghost-light" onClick={()=>toggleLibrary(selected)}>{library.includes(selected.slug)?<BookmarkCheck size={19}/>:<Bookmark size={19}/>} {library.includes(selected.slug)?'En Library':'Guardar'}</button>{selected.slug==='nexora-merge'?null:voteButtons(selected,true)}</div>
     </div></div></section>
     <div className="tabs" role="tablist"><button className={detailTab==='overview'?'active':''} onClick={()=>setDetailTab('overview')}>Resumen</button>
     <button className={detailTab==='comments'?'active':''} onClick={()=>setDetailTab('comments')}>Comentarios ({comments.length})</button>
     <button className={detailTab==='updates'?'active':''} onClick={()=>setDetailTab('updates')}>Actualizaciones</button></div>
     {detailTab==='overview'&&<div className="detail-grid"><article className="panel"><h2>Información</h2><dl><div><dt>Género</dt><dd>{selected.genre}</dd></div><div><dt>Estado</dt><dd>{statusLabel(selected.status)}</dd></div>
      <div><dt>Versión</dt><dd>v{selected.version}</dd></div><div><dt>Compatibilidad</dt><dd>{selected.devices.join(', ')}</dd></div><div><dt>Problemas conocidos</dt><dd>{selected.known_issues||'Ninguno'}</dd></div></dl></article>
-     <article className="panel"><h2>Valoración de la comunidad</h2>{voteButtons(selected,true)}<p>{user?'Puedes cambiar tu voto o retirarlo pulsando de nuevo.':'Inicia sesión para votar. Los contadores son reales.'}</p></article></div>}
-    {detailTab==='comments'&&commentsBlock}
+     <article className="panel"><h2>{selected.slug==='nexora-merge'?'Modo sin conexión':'Valoración de la comunidad'}</h2>{selected.slug==='nexora-merge'?<p>Las partidas y el récord se guardan en este dispositivo. Las funciones de cuenta y clasificación global no están disponibles para este título.</p>:<>{voteButtons(selected,true)}<p>{user?'Puedes cambiar tu voto o retirarlo pulsando de nuevo.':'Inicia sesión para votar. Los contadores son reales.'}</p></>}</article></div>}
+    {detailTab==='comments'&&(selected.slug==='nexora-merge'?<p className="empty">Este juego offline no utiliza comentarios ni necesita conexión.</p>:commentsBlock)}
     {detailTab==='updates'&&<section>{releasesFor(selected).length?releasesFor(selected).map(releaseCard):<p className="empty">No hay actualizaciones publicadas para este juego.</p>}</section>}
    </>}
 
    {section==='admin'&&isAdmin&&<Admin games={games} reload={load} statusBadge={statusBadge}/>}
    {section==='admin'&&!isAdmin&&<div className="empty-panel"><ShieldCheck size={30}/><p>Panel reservado a administradores autorizados.</p></div>}
-   <footer><span className="logo-mark small">N</span><p><b>NEXORA V1.2</b> · Plataforma independiente · Motor integrado: SKYHOP</p><button className="text-button" onClick={()=>go('status')}>Estado {statusLabel(health)}</button></footer>
+   <footer><span className="logo-mark small">N</span><p><b>NEXORA V1.2</b> · Plataforma independiente · Catálogo de juegos en expansión</p><button className="text-button" onClick={()=>go('status')}>Estado {statusLabel(health)}</button></footer>
   </main>
 
   {moreOpen&&<div className="sheet-backdrop" onClick={()=>setMoreOpen(false)}><section className="more-sheet" onClick={e=>e.stopPropagation()} aria-label="Más secciones">

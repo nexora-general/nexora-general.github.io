@@ -1,1 +1,18 @@
-{"name":"NEXORA — Gaming Platform","short_name":"NEXORA","description":"Plataforma independiente de videojuegos. SKYHOP disponible sin conexión.","lang":"es","start_url":"/","scope":"/","display":"standalone","orientation":"any","background_color":"#0B0D12","theme_color":"#0B0D12","icons":[{"src":"/assets/skyhop/icon.webp","sizes":"512x512","type":"image/webp","purpose":"any"},{"src":"/favicon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}
+{
+  "name": "NEXORA Gaming Platform",
+  "short_name": "NEXORA",
+  "description": "Juegos web originales, algunos disponibles sin conexión.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0d12",
+  "theme_color": "#0b0d12",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

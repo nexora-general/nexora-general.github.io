@@ -38,3 +38,11 @@
 ## Límite funcional actual
 
 SKYHOP es el único motor de juego integrado. El panel puede registrar metadatos de otros títulos, pero estos se mantienen como próximos hasta que se desarrolle e integre su motor específico. Esto evita que una ficha de otro juego ejecute accidentalmente SKYHOP.
+
+
+## Cambios añadidos en esta revisión
+- Portada reorganizada: no presenta SKYHOP como destacado; solo muestra actualizaciones de juegos de los últimos 30 días y el nuevo NEXORA MERGE.
+- Nuevo juego NEXORA MERGE: puzzle 4x4 offline con controles de teclado/táctiles y récord local.
+- Añadido manifiesto PWA y service worker para cachear app shell y recursos estáticos después de la primera visita online.
+- Pendiente: `npm ci` no pudo finalizar en el entorno de trabajo por timeout de red. Es obligatorio ejecutar `npm ci && npm run build` antes de desplegar.
+- Pendiente: probar instalación del service worker, recarga en modo avión y juego en dispositivos reales.
