@@ -46,3 +46,38 @@ SKYHOP es el único motor de juego integrado. El panel puede registrar metadatos
 - Añadido manifiesto PWA y service worker para cachear app shell y recursos estáticos después de la primera visita online.
 - Pendiente: `npm ci` no pudo finalizar en el entorno de trabajo por timeout de red. Es obligatorio ejecutar `npm ci && npm run build` antes de desplegar.
 - Pendiente: probar instalación del service worker, recarga en modo avión y juego en dispositivos reales.
+
+
+## Entrega V1.2.5 — cambios sobre el ZIP `main` recibido
+
+- `package.json`: versión de plataforma incrementada a 1.2.5.
+- `package-lock.json`: versión raíz sincronizada a 1.2.5; dependencias sin cambios.
+- `public/manifest.webmanifest`: metadato de versión 1.2.5.
+- `public/sw.js`: nombre de caché incrementado a `nexora-shell-v1-2-5`; se conserva la estrategia previa de precache de HTML, bundle, CSS y fuentes.
+- `src/App.tsx`: versión de plataforma centralizada en 1.2.5, visible en About y en Actualizaciones; se mantiene el historial de juegos procedente de Supabase sin fabricar registros de juegos.
+- `src/NexoraMerge.tsx`: control de pantalla completa nativa con fallback pseudo-fullscreen CSS; MERGE sigue siendo local, sin pausa artificial, votos, comentarios ni ranking global.
+- `src/styles.css`: reglas de estabilidad para orientación horizontal, contención del desplazamiento lateral, safe areas y pseudo-fullscreen de MERGE; se conserva el bloqueo de gestos de zoom mediante `touch-action:manipulation`.
+
+### Reglas fijas preservadas por inspección estática
+
+- `index.html` conserva `maximum-scale=1,user-scalable=no` y `viewport-fit=cover`.
+- `src/styles.css` conserva pseudo-fullscreen de SKYHOP y añade pseudo-fullscreen para MERGE.
+- SKYHOP continúa abriendo su escena de juego; no se añade una portada previa.
+- El banner offline conserva el texto `Sin conexión.` y solo añade el número de puntuaciones pendientes.
+- `nexora-pending-scores`, `queueScore` y `syncPending` permanecen en `src/App.tsx`.
+- `OFFLINE_SLUGS` mantiene SKYHOP y MERGE.
+- `public/sw.js` conserva precarga de bundle JS/CSS y fuentes y cambia el identificador de caché.
+- `hasGameEngine` sigue evitando que juegos sin motor abran SKYHOP.
+- MERGE continúa sin votos/comentarios/ranking global.
+- Home no destaca SKYHOP; novedades de juegos en Home siguen limitadas a 30 días.
+- No se añaden datos falsos ni contadores inventados.
+- Votos siguen usando iconos Lucide `ThumbsUp`/`ThumbsDown`.
+- Estados de backend siguen usando estados reales y fallback temporal legible.
+- No se modifica ningún archivo de SONORA.
+
+### Pruebas
+
+- Inspección estática de reglas y recursos: realizada.
+- Validación JSON de package/lock/manifest: realizada.
+- Compilación TypeScript/Vite: sin probar en este entorno (dependencias no instaladas; requiere `npm ci`).
+- Pruebas reales de navegador, rotación y pantalla completa en dispositivos: sin probar.

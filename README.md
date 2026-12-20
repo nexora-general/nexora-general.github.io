@@ -1,4 +1,4 @@
-# NEXORA V1.2
+# NEXORA V1.2.5
 
 Plataforma web independiente de videojuegos. El catálogo inicial incluye **SKYHOP**. La interfaz permite administrar otros títulos, pero un juego nuevo no se puede lanzar hasta que su motor esté integrado en el cliente.
 
@@ -70,3 +70,8 @@ GitHub Actions compila React + TypeScript + Vite y publica `dist` en GitHub Page
 3. Publicar `dist/` mediante el workflow de GitHub Pages.
 4. Abrir la web online una vez, esperar a que el service worker se active y después probar el modo avión.
 5. Confirmar que NEXORA MERGE abre y guarda el récord local sin red. Confirmar que rankings/cuentas muestran estado de conexión y no simulan datos.
+
+
+## Entrega V1.2.5
+
+Esta entrega parte del ZIP de la rama `main` facilitado para esta revisión. Incluye ajustes de diseño horizontal, control de pantalla completa para MERGE y versionado sincronizado de la plataforma. La compilación debe ejecutarse con `npm ci` y `npm run build` antes de publicar. Las pruebas en dispositivos físicos quedan pendientes.

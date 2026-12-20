@@ -1,4 +1,4 @@
-const CACHE='nexora-shell-v1-2-4';
+const CACHE='nexora-shell-v1-2-5';
 const PRECACHE=['/','/index.html','/manifest.webmanifest','/favicon.svg','/assets/nexora/merge-cover.svg','/assets/nexora/game-placeholder.svg','/assets/skyhop/hero.webp','/assets/skyhop/cover.webp','/assets/skyhop/thumbnail.webp','/assets/skyhop/icon.webp'];
 async function precacheBundle(cache){
   try{

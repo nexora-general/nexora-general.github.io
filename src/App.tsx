@@ -13,6 +13,7 @@ type Release={id:string;game_id:string;version:string;title:string;notes:string;
 type Incident={id:string;game_id:string|null;title:string;status:string;message:string;started_at:string;updated_at:string;resolved_at:string|null};
 type IncidentUpdate={id:string;incident_id:string;message:string;created_at:string};
 type VoteSummary={likes:number;dislikes:number;mine:number|null};
+const APP_VERSION='1.2.5';
 const devices:Device[]=['Windows','macOS','Linux','Android','iPhone','Tablet','Chromebook'];
 const statuses=['OPERATIONAL','DEGRADED','MAINTENANCE','DEVELOPMENT','RETIRED','OFFLINE'];
 type Health='CHECKING'|'OPERATIONAL'|'DEGRADED'|'MAINTENANCE'|'OFFLINE'|'UNAVAILABLE';
@@ -216,8 +217,9 @@ export default function App(){
      <MonitorSmartphone size={28}/><b>{d}</b><span>{count} juego{count===1?'':'s'} compatible{count===1?'':'s'}</span>{device===d&&<em>Seleccionado</em>}</button>})}</div>
     <section className="content-section"><h2>Compatibles con {device}</h2><div className="games-grid">{catalogGames.filter(g=>compatible(g,device)).map(gameCard)}</div></section></>}
 
-   {section==='updates'&&<><div className="page-head"><p className="eyebrow">UPDATES</p><h1>Actualizaciones</h1><p>Historial cronológico publicado desde Supabase.</p></div>
-    {releases.length?releases.map(releaseCard):<p className="empty">Todavía no hay publicaciones devueltas por el backend.</p>}</>}
+   {section==='updates'&&<><div className="page-head"><p className="eyebrow">UPDATES</p><h1>Actualizaciones</h1><p>Historial cronológico publicado desde Supabase.</p><p className="platform-version">Versión actual de la plataforma <b>V{APP_VERSION}</b></p></div>
+    <article className="release platform-release"><div className="release-mark">V{APP_VERSION}</div><div><p className="meta">NEXORA · ACTUALIZACIÓN DE PLATAFORMA</p><h3>Estabilidad, compatibilidad y experiencia de juego</h3><p><b>Interfaz:</b> ajustes de diseño adaptable para pantallas estrechas y orientación horizontal.</p><p><b>Experiencia:</b> ajustes en el contenedor de juego y consistencia del versionado.</p><p><b>Compatibilidad:</b> se conservan el modo offline, la cola de puntuaciones y la caché del Service Worker.</p></div></article>
+    {releases.length?releases.map(releaseCard):<p className="empty">No hay otras publicaciones del backend. Las novedades de juegos solo aparecen cuando existe una publicación real.</p>}</>}
 
    {section==='status'&&<><div className="page-head"><p className="eyebrow">NEXORA STATUS</p><h1>Centro de estado</h1><p>Última comprobación del backend: {healthAt?fmt(healthAt):'sin comprobación válida'}.</p></div>
     <div className="status-grid"><article className="panel"><Wifi/><h2>Backend Supabase</h2>{statusBadge(health)}<p>Comprobación real de base de datos y rankings. No equivale al estado interno de un juego.</p><button onClick={checkHealth}>Comprobar ahora</button></article>
@@ -229,7 +231,7 @@ export default function App(){
 
    {section==='about'&&<><div className="page-head"><p className="eyebrow">ABOUT</p><h1>Sobre NEXORA</h1><p>Información pública de la plataforma.</p></div>
     <div className="about-grid"><article className="panel"><h2>Qué es NEXORA</h2><p>NEXORA es una plataforma independiente de videojuegos web: descubrir, jugar al instante, votar, comentar y competir en rankings sin instalar nada.</p><p>Objetivo: un launcher rápido y multiplataforma con identidad propia y catálogo original en crecimiento.</p></article>
-    <article className="panel"><h2>Proyecto</h2><dl><div><dt>Versión</dt><dd>NEXORA V1.2</dd></div><div><dt>Catálogo actual</dt><dd>{catalogGames.filter(g=>g.slug!=='skyhop').map(g=>g.title).join(', ')}</dd></div><div><dt>Tecnología</dt><dd>React · TypeScript · Vite · Supabase · GitHub Pages</dd></div><div><dt>Privacidad</dt><dd>Apodos públicos, correos nunca visibles, sin mensajes privados</dd></div><div><dt>Identidad</dt><dd>Plataforma independiente · Catálogo de juegos originales</dd></div></dl>
+    <article className="panel"><h2>Proyecto</h2><dl><div><dt>Versión</dt><dd>NEXORA V{APP_VERSION}</dd></div><div><dt>Catálogo actual</dt><dd>{catalogGames.filter(g=>g.slug!=='skyhop').map(g=>g.title).join(', ')}</dd></div><div><dt>Tecnología</dt><dd>React · TypeScript · Vite · Supabase · GitHub Pages</dd></div><div><dt>Privacidad</dt><dd>Apodos públicos, correos nunca visibles, sin mensajes privados</dd></div><div><dt>Identidad</dt><dd>Plataforma independiente · Catálogo de juegos originales</dd></div></dl>
     <div className="row"><button onClick={()=>go('status')}>Estado de la plataforma</button><button onClick={()=>go('updates')}>Actualizaciones</button></div></article></div></>}
 
    {section==='account'&&<><div className="page-head"><p className="eyebrow">CUENTA</p><h1>Tu cuenta</h1><p>Una cuenta permite votar y comentar con tu apodo público.</p></div>{authPanel}</>}
@@ -253,7 +255,7 @@ export default function App(){
 
    {section==='admin'&&isAdmin&&<Admin games={games} reload={load} statusBadge={statusBadge}/>}
    {section==='admin'&&!isAdmin&&<div className="empty-panel"><ShieldCheck size={30}/><p>Panel reservado a administradores autorizados.</p></div>}
-   <footer><span className="logo-mark small">N</span><p><b>NEXORA V1.2</b> · Plataforma independiente · Catálogo de juegos en expansión</p><button className="text-button" onClick={()=>go('status')}>Estado {statusLabel(health)}</button></footer>
+   <footer><span className="logo-mark small">N</span><p><b>NEXORA V{APP_VERSION}</b> · Plataforma independiente · Catálogo de juegos en expansión</p><button className="text-button" onClick={()=>go('status')}>Estado {statusLabel(health)}</button></footer>
   </main>
 
   {moreOpen&&<div className="sheet-backdrop" onClick={()=>setMoreOpen(false)}><section className="more-sheet" onClick={e=>e.stopPropagation()} aria-label="Más secciones">
