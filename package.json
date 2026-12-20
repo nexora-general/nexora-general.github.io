@@ -1,8 +1,10 @@
 {
   "name": "nexora",
-  "version": "1.2.5",
-  "description": "NEXORA \u2014 plataforma independiente de videojuegos",
+  "version": "2.0.1",
+  "description": "NEXORA — plataforma independiente de videojuegos",
   "scripts": {
+    "catalog": "node scripts/generate-catalog.mjs",
+    "prebuild": "node scripts/generate-catalog.mjs",
     "dev": "vite",
     "build": "tsc -p tsconfig.json && vite build",
     "preview": "vite preview"

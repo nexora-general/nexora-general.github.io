@@ -1,0 +1,49 @@
+{
+  "generated_at": "2026-12-20T04:55:50.978Z",
+  "games": [
+    {
+      "slug": "skyhop",
+      "title": "SKYHOP",
+      "description": "Un arcade rápido y original: haz ascender a tu pájaro, atraviesa los huecos entre tuberías y supera tu récord.",
+      "genre": "Arcade",
+      "cover_url": null,
+      "devices": [
+        "Windows",
+        "macOS",
+        "Linux",
+        "Android",
+        "iPhone",
+        "Tablet",
+        "Chromebook"
+      ],
+      "status": "OPERATIONAL",
+      "version": "1.0.0",
+      "published_at": "2026-12-18T00:00:00.000Z",
+      "known_issues": "",
+      "offline": true,
+      "source": "supabase"
+    },
+    {
+      "slug": "nexora-merge",
+      "title": "NEXORA MERGE",
+      "description": "Un puzzle arcade offline: combina fichas iguales, crea números mayores y supera tu récord local.",
+      "genre": "Puzzle",
+      "cover_url": "/assets/nexora/merge-cover.svg",
+      "devices": [
+        "Windows",
+        "macOS",
+        "Linux",
+        "Android",
+        "iPhone",
+        "Tablet",
+        "Chromebook"
+      ],
+      "status": "OPERATIONAL",
+      "version": "1.0.0",
+      "published_at": "2026-12-19T00:00:00.000Z",
+      "known_issues": "Récord guardado localmente; no incluye ranking global.",
+      "offline": true,
+      "source": "local"
+    }
+  ]
+}

@@ -173,3 +173,14 @@ html,body{touch-action:manipulation}
  .merge-help{grid-column:2;grid-row:3;font-size:10px}
 }
 @media(min-width:721px) and (orientation:landscape){.quick-layout{align-items:start}}
+
+/* NEXORA V2.0 */
+:root{--bg:#0B0D12;--bg2:#11151E;--panel:#171C27;--panel3:#202735;--text:#F4F5F8;--muted:#929BAD;--brand:#8875FF;--brand2:#8875FF;--mint:#58D6C0;--danger:#E5484D}
+body{background:#0B0D12;color:#F4F5F8}
+.game-card,.panel{border-radius:12px;background:#171C27}
+button{border-radius:10px}
+.games-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
+.category-row{display:flex;gap:10px;flex-wrap:wrap}
+.category-row button{min-height:44px;padding:10px 18px;border:1px solid rgba(255,255,255,.12);background:#11151E;color:#F4F5F8;font-weight:700}
+.category-row button:hover,.category-row button:focus-visible{border-color:#8875FF;outline:2px solid #58D6C0;outline-offset:2px}
+@media(max-width:720px){.games-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:10px}.game-card{display:block}.card-cover img{aspect-ratio:16/9;height:auto;min-height:0}}
